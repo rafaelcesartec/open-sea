@@ -86,7 +86,7 @@ export async function play(host: HTMLElement, settings: Settings, opts: PlayOpti
   return mount(host, canvas, new Gfx(device, context, format, opts.timed), settings, opts.live)
 }
 
-function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, settings: Settings, live: boolean): App {
+async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, settings: Settings, live: boolean): Promise<App> {
   const normalWidth = (): number => 1600 * Math.max(0.5, settings.zoomOut)
   const tiles = tileTable()
   const table = new Float32Array(512)
@@ -480,10 +480,16 @@ function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, settings:
   /**
    * Before the first frame, every drawing and the sea's every path, run for a moment off screen: V8 first runs code in
    * tiers that box every number (allocations) and drops back to them when it meets a path it has not seen. Warmed
-   * up, they are optimized before the sea is shown. Takes a fraction of a second.
+   * up, they are optimized before the sea is shown. Takes a fraction of a second, up to seconds on a phone: so in
+   * short slices, giving the page back between them, or a click on it would wait for the whole warm-up.
    */
-  function warmJit(): void {
-    const t0 = performance.now()
+  async function warmJit(): Promise<void> {
+    let t0 = performance.now()
+    const pause = async (): Promise<void> => {
+      warmed += performance.now() - t0
+      await new Promise(r => setTimeout(r))
+      t0 = performance.now()
+    }
     // Its own randomness: the sea's own (Math.random, or the benchmark's seed) is left as it was.
     const random = fromFn(rng(1))
     const pen = gfx.pen
@@ -494,6 +500,7 @@ function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, settings:
       const own = createSea(4000, 2250, 1)
       const a = place(own, kind, random)
       for (let i = 0; i < 120; i += 1) {
+        if (i % 40 === 0) await pause()
         stepSea(own, STEP, MARGIN, random)
         pen.frame()
         ops.n = 0
@@ -510,16 +517,19 @@ function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, settings:
       const open = createSea(2400, 1350)
       open.atOnce = 8
       if (pass === 1) open.allowed = new Set(KINDS.flatMap((k, i) => (['jacks', 'dolphin', 'tiger', 'hammer', 'blue'].includes(k.name) ? [i] : [])))
-      for (let i = 0; i < 1800; i += 1) stepSea(open, STEP, MARGIN, random)
+      for (let i = 0; i < 1800; i += 1) {
+        if (i % 300 === 0) await pause()
+        stepSea(open, STEP, MARGIN, random)
+      }
     }
     pen.frame()
-    warmed = performance.now() - t0
+    warmed += performance.now() - t0
   }
   let warmed = 0
 
   V.light = V.lightTo = settings.theme === 'light' ? 1 : 0
   size()
-  warmJit()
+  await warmJit()
   layout()
   if (settings.observe !== null) observe(settings.observe)
 
