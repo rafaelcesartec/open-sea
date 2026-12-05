@@ -39,7 +39,7 @@ export type Options = {
   grid?: boolean
   /** The dark theme's water. Default #0a2034 (the night ocean). */
   background?: string
-  /** A floating panel on the right to change all of the above as it runs; the viewer's choices are remembered. */
+  /** A panel on the left to change all of the above as it runs; the viewer's choices are remembered. */
   controls?: boolean
 }
 
@@ -286,9 +286,11 @@ export function mountOpenWater(host: HTMLElement, options: Options = {}): () => 
   function view(): { animals: Animal[]; left: number; top: number; s: number } {
     if (watch === undefined) return { animals: sea.animals, left: 0, top: 0, s: scale }
     const s = canvas.width / watch.view
-    // In the middle of the water left free: the open panel covers the right of it.
-    const free = canvas.width - (panel?.covered() ?? 0) * (canvas.width / Math.max(1, host.clientWidth))
-    return { animals: watch.sea.animals, left: watch.x - free / 2 / s, top: watch.y - canvas.height / s / 2, s }
+    // In the middle of the water left free: the open panel covers the left of it, or, as a sheet, the bottom.
+    const k = canvas.width / Math.max(1, host.clientWidth)
+    const cx = (canvas.width + (panel?.covered() ?? 0) * k) / 2
+    const cy = (canvas.height - (panel?.under() ?? 0) * k) / 2
+    return { animals: watch.sea.animals, left: watch.x - cx / s, top: watch.y - cy / s, s }
   }
 
   /**

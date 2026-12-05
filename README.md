@@ -28,12 +28,13 @@ A blue ocean seen from above, live, and the animals that pass through it, each a
 
 ## Controls
 
-A floating panel on the right, of see-through frosted glass (the animals show passing behind it). At the top: how many animals are on screen, the theme button (sun for light, moon for dark) and pause. Just below, the two modes:
+A panel docked on the left; on a narrow screen (a phone), a drawer along the bottom, pulled down by its head to fold it, so the sea stays in sight above it. At the top, always in reach: how many animals are on screen, pause, the theme button (sun for light, moon for dark) and hide. Below, tabs:
 
-- **Open sea:** animals come and go. Choose how many may appear at once (− 1 to 8 +) and which species may come in, in grouped buttons (Sharks, Mammals, Others), with a green dot on the ones on screen now. Turning a species off, or lowering the number, makes the ones left over swim away, never vanishing all at once.
-- **Watch:** one animal alone, to look at its shape and movement. It keeps swimming, turning and speeding up as always, but the camera follows it and keeps it in the middle of the free area. Specks in the water stream past it and show how it moves. The cards show each one's real size, and the ‹ › arrows go to the next animal. Depth (Shallow, Mid, Deep) picks its level; on a change it rises or sinks there, slowly.
-
-For both modes: mosaic or smooth, surface light on or off, the sea blue or black and white, distance (near or far), mosaic tile size, a grid over the water or plain water (mosaic only) and speed (0.5×, 1×, 2×).
+- **Animals:** the open sea, where animals come and go, or, with **Watch one animal** on, one alone.
+  - **Open sea:** choose how many may appear at once (− 1 to 8 +) and which species may come in, in grouped buttons (Sharks, Mammals, Others), with a green dot on the ones on screen now. Turning a species off, or lowering the number, makes the ones left over swim away, never vanishing all at once.
+  - **Watch:** one animal alone, to look at its shape and movement. It keeps swimming, turning and speeding up as always, but the camera follows it and keeps it in the middle of the water the panel leaves free. Specks in the water stream past it and show how it moves. The cards show each one's real size, and the ‹ › arrows go to the next animal. Depth (Shallow, Mid, Deep) picks its level; on a change it rises or sinks there, slowly.
+- **Looks** (the WebGPU page only): each look as a sample of how it draws, and what to tune of the one chosen.
+- **Scene:** what is on or off is a switch, named for what it turns on: Mosaic (off, the smooth style), Grid (mosaic only), Mono (the sea black and white), Surface light. Then the mosaic's tile size, the distance, and the speed (0.5×, 1×, 2×).
 
 Shortcuts: `Space` pauses, `H` hides the panel, `←` `→` change the watched animal, `Esc` goes back to the open sea.
 

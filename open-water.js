@@ -2068,272 +2068,339 @@ var GROUPS = [
 ];
 var ORDER = GROUPS.flatMap(([, names]) => names);
 var TUNE = [["contrast", "Contrast", 2], ["glow", "Glow", 1], ["scanlines", "Scanlines", 1], ["grain", "Grain", 0.4]];
+var NARROW = 640;
+var GAP = 16;
 var metres = (n) => `${n.toLocaleString("en", { maximumFractionDigits: 1 })} m`;
 var sizeOf2 = (name) => {
   const k = KINDS.find((x) => x.name === name);
   return k.plan === "school" ? `${metres(k.length / 80)} each` : metres(k.length / 80);
 };
+var percent = (n) => `${Math.round(n * 100)}%`;
+var esc = (s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 var icon = (path, size = 18) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
 var ICONS = {
   pause: icon('<path d="M9 5v14M15 5v14"/>'),
   play: icon('<path d="M7 5l12 7-12 7z" fill="currentColor"/>'),
   sun: icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
   moon: icon('<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>'),
-  hide: icon('<path d="M9 6l6 6-6 6"/>'),
   sliders: icon('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
   prev: icon('<path d="M15 6l-6 6 6 6"/>'),
   next: icon('<path d="M9 6l6 6-6 6"/>'),
   minus: icon('<path d="M6 12h12"/>', 16),
-  plus: icon('<path d="M12 6v12M6 12h12"/>', 16),
-  eye: icon('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', 15)
+  plus: icon('<path d="M12 6v12M6 12h12"/>', 16)
 };
 var CSS = `
 :host { all: initial; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
+/* The whole host, to measure it by: the panel is a dock or a sheet as the host is wide or narrow, not the window. */
 .wrap {
-  --glass: rgba(26, 29, 33, 0.22);
-  --foot: rgba(18, 22, 26, 0.86);
-  --edge: rgba(255, 255, 255, 0.12);
-  --shine: rgba(255, 255, 255, 0.08);
-  --text: #eef1f2;
-  --muted: rgba(238, 241, 242, 0.6);
-  --faint: rgba(238, 241, 242, 0.38);
-  --track: rgba(255, 255, 255, 0.10);
-  --chip: rgba(255, 255, 255, 0.06);
-  --chip-hover: rgba(255, 255, 255, 0.11);
-  --chip-on: rgba(255, 255, 255, 0.17);
-  --accent: #8fd3e8;
-  --accent-ink: #0d2a33;
+  --surface: rgba(9, 24, 36, 0.84);
+  --solid: #0b1b28;
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #e8f1f4;
+  --muted: rgba(232, 241, 244, 0.66);
+  --faint: rgba(232, 241, 244, 0.4);
+  --track: rgba(255, 255, 255, 0.14);
+  --raise: rgba(255, 255, 255, 0.06);
+  --raise-hover: rgba(255, 255, 255, 0.11);
+  --raise-on: rgba(255, 255, 255, 0.16);
+  --accent: #7fd6e6;
+  --accent-ink: #062430;
   --live: #7ee0a1;
-  --shadow: 0 18px 50px rgba(0, 0, 0, 0.38);
+  --shadow: 0 16px 44px rgba(0, 0, 0, 0.42);
   color-scheme: dark;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  font: 13px/1.35 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  position: absolute; inset: 0; z-index: 10;
+  container-type: size;
+  pointer-events: none;
+  font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--text);
-  position: absolute;
-  right: 16px;
-  top: 50%;
-  transform: translateY(-50%);
-  max-height: calc(100% - 32px);
-  display: flex;
-  z-index: 10;
+  -webkit-tap-highlight-color: transparent;
 }
 .wrap.light {
-  --glass: rgba(255, 255, 255, 0.3);
-  --foot: rgba(246, 249, 250, 0.9);
-  --edge: rgba(255, 255, 255, 0.75);
-  --shine: rgba(255, 255, 255, 0.5);
-  --text: #1a2024;
-  --muted: rgba(26, 32, 36, 0.62);
-  --faint: rgba(26, 32, 36, 0.4);
-  --track: rgba(20, 30, 40, 0.12);
-  --chip: rgba(20, 30, 40, 0.05);
-  --chip-hover: rgba(20, 30, 40, 0.09);
-  --chip-on: rgba(20, 30, 40, 0.14);
-  --accent: #1f7d99;
+  --surface: rgba(246, 250, 251, 0.86);
+  --solid: #f1f6f8;
+  --line: rgba(12, 40, 56, 0.11);
+  --text: #0e2330;
+  --muted: rgba(14, 35, 48, 0.68);
+  --faint: rgba(14, 35, 48, 0.42);
+  --track: rgba(12, 40, 56, 0.16);
+  --raise: rgba(12, 40, 56, 0.055);
+  --raise-hover: rgba(12, 40, 56, 0.1);
+  --raise-on: rgba(12, 40, 56, 0.15);
+  --accent: #0f7391;
   --accent-ink: #ffffff;
-  --live: #23935a;
-  --shadow: 0 18px 50px rgba(30, 50, 70, 0.20);
+  --live: #1f8f56;
+  --shadow: 0 16px 44px rgba(20, 50, 70, 0.22);
   color-scheme: light;
-  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.5);
 }
-.glass {
-  background: var(--glass);
-  -webkit-backdrop-filter: blur(6px) saturate(150%);
-  backdrop-filter: blur(6px) saturate(150%);
-  border: 1px solid var(--edge);
-  box-shadow: var(--shadow), inset 0 1px 0 var(--shine);
-}
+
 .panel {
-  width: 304px;
-  max-width: calc(100vw - 32px);
-  border-radius: 20px;
-  display: flex;
-  flex-direction: column;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: none;
+  position: absolute; left: calc(${GAP}px + env(safe-area-inset-left, 0px)); top: ${GAP}px; width: 328px; height: min(calc(100% - ${GAP * 2}px), 700px);
+  display: flex; flex-direction: column; overflow: hidden; pointer-events: auto;
+  border-radius: 18px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(10px) saturate(140%); backdrop-filter: blur(10px) saturate(140%);
+  transition: opacity 0.18s, transform 0.18s, visibility 0s;
 }
-.panel::-webkit-scrollbar { display: none; }
-.wrap.closed .panel { display: none; }
+.closed .panel { opacity: 0; visibility: hidden; transform: translateX(-14px); transition: opacity 0.18s, transform 0.18s, visibility 0s 0.18s; }
+.fab {
+  position: absolute; left: calc(${GAP}px + env(safe-area-inset-left, 0px)); top: ${GAP}px; width: 46px; height: 46px; display: grid; place-items: center; pointer-events: auto;
+  border-radius: 15px; border: 1px solid var(--line); background: var(--solid); box-shadow: var(--shadow); color: var(--text);
+}
 .wrap:not(.closed) .fab { display: none; }
 
-button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; border-radius: 10px; text-shadow: inherit; }
+button { font: inherit; color: inherit; background: none; border: 0; margin: 0; padding: 0; cursor: pointer; border-radius: 10px; touch-action: manipulation; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.icon {
-  width: 34px; height: 34px; display: grid; place-items: center; color: var(--muted); flex: none;
-  transition: background 0.15s, color 0.15s;
-}
-.icon:hover { background: var(--chip-hover); color: var(--text); }
-.icon[aria-pressed="true"] { color: var(--text); }
+.icon { width: 34px; height: 34px; display: grid; place-items: center; color: var(--muted); flex: none; transition: background 0.15s, color 0.15s; }
+.icon:hover { background: var(--raise-hover); color: var(--text); }
+.icon:disabled { opacity: 0.3; cursor: default; background: none; }
 
-header { display: flex; align-items: center; gap: 4px; padding: 14px 10px 8px 18px; }
+.grip { display: none; }
+header { flex: none; display: flex; align-items: center; gap: 2px; padding: 12px 8px 10px 16px; }
 .title { flex: 1; min-width: 0; }
 h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: 0.01em; }
-.status { margin-top: 2px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-.pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 25%, transparent); }
+.status { margin-top: 1px; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.status span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.pulse { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 25%, transparent); }
 .paused .pulse { background: var(--faint); box-shadow: none; }
 
-.modes {
-  margin: 4px 14px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px;
-  background: var(--chip); border-radius: 13px;
-}
-.modes button {
-  padding: 8px 6px; border-radius: 10px; color: var(--muted); font-weight: 600;
-  display: flex; align-items: center; justify-content: center; gap: 7px; transition: background 0.15s, color 0.15s;
-}
-.modes button:hover { color: var(--text); }
-.modes button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); text-shadow: none; }
+.tabs { flex: none; display: flex; padding: 0 8px; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1; min-height: 40px; border-radius: 0; color: var(--muted); font-weight: 600; position: relative; transition: color 0.15s; }
+.tabs button:hover { color: var(--text); }
+.tabs button::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; border-radius: 2px 2px 0 0; background: transparent; }
+.tabs button[aria-selected="true"] { color: var(--text); }
+.tabs button[aria-selected="true"]::after { background: var(--accent); }
 
-.page { padding: 4px 18px 14px; }
-.page[hidden], [data-row][hidden] { display: none; }
-.shared { padding: 4px 18px 14px; border-top: 1px solid var(--track); }
-.section { margin: 12px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
-.pair { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.pair > span { font-weight: 600; }
-.pair .segmented { width: 184px; flex: none; }
-.block { margin-top: 12px; }
-.label { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
-.label span:first-child { font-weight: 600; }
-.hint { color: var(--muted); font-size: 12px; }
+.body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--track) transparent; }
+.pane { padding: 6px 16px 18px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 5px 0; }
+.row > span:first-child, .row > label { font-weight: 600; }
+.hint { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
+.head { margin: 14px 0 7px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .links { display: flex; gap: 2px; }
-.links button { font-size: 12px; color: var(--accent); padding: 2px 6px; }
-.links button:hover { background: var(--chip-hover); }
+.links button { font-size: 12px; font-weight: 600; color: var(--accent); padding: 5px 8px; border-radius: 8px; }
+.links button:hover { background: var(--raise-hover); }
+.rule, .sep > :not([hidden]) ~ :not([hidden]) { border-top: 1px solid var(--line); }
 
-.stepper { display: flex; align-items: center; justify-content: space-between; background: var(--chip); border-radius: 12px; padding: 3px; }
-.stepper .icon { width: 36px; height: 30px; border-radius: 9px; }
-.stepper .icon:disabled { opacity: 0.3; cursor: default; background: none; }
-.stepper output { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+/* On or off: named for what it turns on, the whole row pressable. */
+.switch { width: 100%; min-height: 46px; padding: 6px 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; text-align: left; border-radius: 0; }
+.switch b { font-weight: 600; }
+.knob { flex: none; width: 38px; height: 22px; border-radius: 11px; background: var(--track); position: relative; transition: background 0.15s; }
+.knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); transition: transform 0.15s, background 0.15s; }
+.switch[aria-checked="true"] .knob { background: var(--accent); }
+.switch[aria-checked="true"] .knob::after { transform: translateX(16px); background: var(--accent-ink); }
 
-.group { margin: 10px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
-.chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.chips.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.tune { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
-.tune .label { margin-bottom: 4px; }
-.chip {
-  min-width: 0; display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 11px; text-align: left;
-  background: var(--chip); border: 1px solid transparent; color: var(--faint);
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
+.stepper { flex: none; display: flex; align-items: center; background: var(--raise); border-radius: 11px; padding: 3px; }
+.stepper .icon { width: 32px; height: 30px; border-radius: 8px; color: var(--text); }
+.stepper output { min-width: 30px; text-align: center; font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.segmented { flex: none; width: 60%; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; background: var(--raise); border-radius: 11px; }
+.segmented button { min-height: 30px; padding: 0 6px; border-radius: 8px; color: var(--muted); transition: background 0.15s, color 0.15s; }
+.segmented button:hover { color: var(--text); }
+.segmented button[aria-pressed="true"] { background: var(--raise-on); color: var(--text); font-weight: 600; }
+
+.chips, .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 6px; }
+.chip, .card {
+  min-width: 0; min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; text-align: left;
+  background: var(--raise); border: 1px solid transparent; transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
-.chip:hover { background: var(--chip-hover); }
-.chip[aria-pressed="true"] { color: var(--text); background: var(--chip-on); border-color: var(--edge); }
-.chip .dot { opacity: 0.35; }
+.chip { color: var(--muted); }
+.chip:hover, .card:hover { background: var(--raise-hover); }
+.chip[aria-pressed="true"] { color: var(--text); background: var(--raise-on); }
+.chip .dot { opacity: 0.3; }
 .chip[aria-pressed="true"] .dot { opacity: 1; }
-.chip .name { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1px var(--edge); flex: none; }
+.name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1px var(--line); flex: none; }
 .here { width: 6px; height: 6px; border-radius: 50%; background: var(--live); flex: none; visibility: hidden; }
 .here.on { visibility: visible; }
+.card[aria-pressed="true"] { border-color: var(--accent); background: var(--raise-on); }
+.card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; gap: 0 8px; padding: 7px 10px; }
+.card .name { font-weight: 600; }
+.card .size { grid-column: 2; color: var(--muted); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-.segmented { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 3px; background: var(--chip); border-radius: 12px; }
-.segmented svg { width: 15px; height: 15px; }
-.segmented button { padding: 7px 8px; border-radius: 9px; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 6px; transition: background 0.15s, color 0.15s; }
-.segmented button:hover { color: var(--text); }
-.segmented button[aria-pressed="true"] { background: var(--chip-on); color: var(--text); font-weight: 600; }
+.who { margin: 8px 0 4px; padding: 8px; border-radius: 13px; background: var(--raise); display: flex; align-items: center; gap: 6px; }
+.who div { flex: 1; min-width: 0; text-align: center; }
+.who b { display: block; font-size: 14px; }
+.who span { color: var(--muted); font-size: 12px; }
 
-input[type="range"] { width: 100%; accent-color: var(--accent); margin: 0; }
-.ends { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); margin-top: 2px; }
-
-.watching { margin-top: 12px; padding: 12px; border-radius: 14px; background: var(--chip-on); border: 1px solid var(--edge); }
-.watching .row { display: flex; align-items: center; gap: 6px; }
-.watching .who { flex: 1; text-align: center; min-width: 0; }
-.watching .who b { display: block; font-size: 14px; }
-.watching .who span { color: var(--muted); font-size: 12px; }
-.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.card {
-  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; padding: 7px 10px; border-radius: 11px; min-width: 0;
-  background: var(--chip); border: 1px solid transparent; text-align: left; transition: background 0.15s, border-color 0.15s;
+/* A look, shown as it draws: its own paper, its ink, and marks of the kind it makes. */
+.looks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.swatch { min-width: 0; padding: 4px 4px 5px; border-radius: 11px; border: 1px solid transparent; background: var(--raise); color: var(--muted); font-size: 12px; text-align: center; transition: background 0.15s, color 0.15s, border-color 0.15s; }
+.swatch:hover { background: var(--raise-hover); color: var(--text); }
+.swatch[aria-pressed="true"] { border-color: var(--accent); background: var(--raise-on); color: var(--text); font-weight: 600; }
+.swatch .name { display: block; margin-top: 4px; }
+.sample { display: block; position: relative; height: 40px; border-radius: 7px; overflow: hidden; background: var(--paper); }
+.sample i {
+  position: absolute; inset: 0; display: grid; place-items: center; background: var(--ink); color: transparent;
+  -webkit-background-clip: text; background-clip: text; white-space: nowrap; font: normal 700 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-.card:hover { background: var(--chip-hover); }
-.card[aria-pressed="true"] { border-color: var(--accent); background: var(--chip-on); }
-.card .name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 550; }
-/* Kept at the panel's foot as it scrolls: always in reach. */
-.exporting { position: sticky; bottom: 0; padding: 10px 18px 14px; border-top: 1px solid var(--track); background: var(--foot); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-.export { width: 100%; padding: 10px; border-radius: 12px; background: var(--accent); color: var(--accent-ink); font-weight: 650; text-shadow: none; }
+.light .flip .sample { background: var(--ink); }
+.light .flip .sample i { background-color: var(--paper); }
+.sample.tiles i { letter-spacing: 3px; padding-left: 3px; }
+.sample:not(.glyphs):not(.tiles) i { inset: 7px 9px; -webkit-background-clip: border-box; background-clip: border-box; }
+.sample.none i { -webkit-mask: radial-gradient(ellipse 40% 34% at 50% 50%, #000 92%, transparent); mask: radial-gradient(ellipse 40% 34% at 50% 50%, #000 92%, transparent); }
+.sample.dots i { -webkit-mask: radial-gradient(circle, #000 0 36%, transparent 41%) 0 0 / 8px 8px; mask: radial-gradient(circle, #000 0 36%, transparent 41%) 0 0 / 8px 8px; }
+.sample.braille i { -webkit-mask: radial-gradient(circle, #000 0 30%, transparent 38%) 0 0 / 4px 5px; mask: radial-gradient(circle, #000 0 30%, transparent 38%) 0 0 / 4px 5px; }
+.sample.dither i { -webkit-mask: conic-gradient(#000 25%, transparent 0 50%, #000 0 75%, transparent 0) 0 0 / 4px 4px; mask: conic-gradient(#000 25%, transparent 0 50%, #000 0 75%, transparent 0) 0 0 / 4px 4px; }
+.sample.specks i {
+  -webkit-mask: radial-gradient(circle at 30% 40%, #000 0 13%, transparent 18%) 0 0 / 11px 11px, radial-gradient(circle at 70% 65%, #000 0 8%, transparent 13%) 5px 3px / 13px 13px;
+  mask: radial-gradient(circle at 30% 40%, #000 0 13%, transparent 18%) 0 0 / 11px 11px, radial-gradient(circle at 70% 65%, #000 0 8%, transparent 13%) 5px 3px / 13px 13px;
+}
+.sample.studs i::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.3) 0 27%, transparent 31%) 0 0 / 9px 9px, linear-gradient(rgba(0, 0, 0, 0.3) 1px, transparent 1px) 0 0 / 9px 9px, linear-gradient(90deg, rgba(0, 0, 0, 0.3) 1px, transparent 1px) 0 0 / 9px 9px;
+}
+.tune { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin-top: 6px; }
+
+.field { padding: 6px 0 2px; }
+.field .row { min-height: 0; padding: 0; }
+.field output { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+input[type="range"] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 28px; margin: 0; background: none; cursor: pointer; touch-action: pan-y; --p: 50%; }
+input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--p), var(--track) var(--p)); }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.1); }
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
+input[type="range"]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--accent); }
+input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.1); }
+
+footer { flex: none; padding: 10px 16px 14px; border-top: 1px solid var(--line); }
+.keys { display: flex; justify-content: space-between; margin-bottom: 10px; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.bare .keys { margin-bottom: 0; }
+kbd { font: inherit; font-weight: 600; margin-right: 3px; padding: 1px 4px; border-radius: 5px; background: var(--raise-on); color: var(--text); }
+.export { display: block; width: 100%; min-height: 40px; border-radius: 11px; background: var(--accent); color: var(--accent-ink); font-weight: 650; transition: filter 0.15s; }
+.export:hover { filter: brightness(1.08); }
 .export:disabled { opacity: 0.6; cursor: default; }
-.note { margin-top: 8px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; user-select: text; }
-.card .size { grid-column: 2; color: var(--muted); font-size: 11.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.note { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; max-height: 5.6em; overflow-y: auto; }
+.note:not(:empty) { margin-top: 8px; }
 
-footer { padding: 10px 18px 14px; border-top: 1px solid var(--track); color: var(--faint); font-size: 11.5px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
-kbd { font: 600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 5px; border-radius: 5px; background: var(--chip-on); color: var(--muted); }
-
-.fab { width: 46px; height: 46px; border-radius: 16px; display: grid; place-items: center; color: var(--text); }
-@media (hover: none) { footer { display: none; } }
+/* A finger, not a pointer: everything pressed is at least a fingertip tall, and no keys to tell of. */
+@media (pointer: coarse) {
+  .wrap { font-size: 14px; }
+  .icon { width: 44px; height: 44px; }
+  .tabs button { min-height: 46px; }
+  .chip, .card { min-height: 44px; }
+  .switch { min-height: 52px; }
+  .segmented button { min-height: 38px; }
+  .stepper .icon { width: 44px; height: 38px; }
+  .links button { padding: 10px 12px; }
+  .export { min-height: 46px; }
+  input[type="range"] { height: 40px; }
+  input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -9px; }
+  input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; }
+}
+@media (hover: none) { .keys, .bare { display: none; } }
+/* Too short for all of it: the keys go first. */
+@container (max-height: 560px) { .keys, .bare { display: none; } .note { max-height: 2.8em; } }
+/* A narrow host: a sheet along the bottom, the sea in sight above it; the looks in one row, to slide through. No
+   blur: over a sea that repaints every frame, a phone pays for it. */
+@container (max-width: ${NARROW - 1}px) {
+  .panel {
+    left: 0; right: 0; top: auto; bottom: 0; width: auto; height: min(62cqh, 520px); padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-radius: 20px 20px 0 0; border-width: 1px 0 0; background: var(--solid); -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  /* A drawer: it slides up from under the edge, and is pulled back down by its head. */
+  .panel, .closed .panel { opacity: 1; transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s; }
+  .closed .panel { transform: translateY(calc(100% + 24px)); transition-delay: 0s, 0.3s; }
+  .grip { display: block; position: absolute; top: 7px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--track); pointer-events: none; }
+  header { padding-top: 18px; touch-action: none; cursor: grab; }
+  .fab { top: auto; bottom: calc(${GAP}px + env(safe-area-inset-bottom, 0px)); }
+  [data-collapse] svg { transform: rotate(-90deg); }
+  .keys, .bare { display: none; }
+  .looks { display: flex; overflow-x: auto; margin: 10px -16px 0; padding: 0 16px 4px; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .looks::-webkit-scrollbar { display: none; }
+  .swatch { flex: 0 0 88px; scroll-snap-align: center; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 `;
+function swatch(look) {
+  const ink = Array.isArray(look.ink) ? `linear-gradient(${look.across === true ? 180 : 90}deg, ${look.ink.join(", ")})` : look.ink !== "scene" ? look.ink : look.paper === "water" ? "var(--sea-ink)" : "#a9c6d6";
+  const paper = look.paper === "water" ? "var(--sea)" : look.paper;
+  const chars = [...new Set(look.glyphs.replace(/ /g, ""))];
+  const n = look.mode === "tiles" ? 5 : 7;
+  const marks = look.mode !== "glyphs" && look.mode !== "tiles" ? "" : Array.from({ length: n }, (_, i) => chars[chars.length > n ? Math.round(i * (chars.length - 1) / (n - 1)) : i % chars.length]).join("");
+  return `<button type="button" class="swatch${look.flip === true ? " flip" : ""}" data-look="${look.name}" style="--ink:${ink};--paper:${paper}"><span class="sample ${look.mode}" aria-hidden="true"><i>${esc(marks)}</i></span><span class="name">${look.label}</span></button>`;
+}
 function mountPanel(host, settings, change, inView, exportFile, looks) {
   const root = document.createElement("div");
   host.appendChild(root);
   const shadow = root.attachShadow({ mode: "open" });
   const dot = (n) => `<span class="dot" style="background:${LABELS[n][2]}"></span>`;
   const seg = (name, label, options) => `<div class="segmented" role="group" aria-label="${label}">${options.map(([v, t]) => `<button type="button" data-${name}="${v}">${t}</button>`).join("")}</div>`;
+  const toggle = (name, label, hint) => `<button type="button" class="switch" role="switch" data-switch="${name}"><span><b>${label}</b><span class="hint">${hint}</span></span><span class="knob"></span></button>`;
+  const slider = (id, attr, label, min, max, step2) => `<div class="field"><div class="row"><label for="${id}">${label}</label><output for="${id}"></output></div><input id="${id}" ${attr} type="range" min="${min}" max="${max}" step="${step2}"></div>`;
+  const tabs = [["animals", "Animals"], ...looks === void 0 ? [] : [["looks", "Looks"]], ["scene", "Scene"]];
   shadow.innerHTML = `<style>${CSS}</style>
-  <div class="wrap">
-    <div class="panel glass" id="panel" role="region" aria-label="Open Sea controls">
+  <div class="wrap${host.clientWidth < NARROW ? " closed" : ""}">
+    <section class="panel" id="panel" aria-label="Open Sea controls">
+      <div class="grip"></div>
       <header>
         <div class="title"><h1>Open Sea</h1><div class="status" aria-live="polite"><span class="pulse"></span><span data-status></span></div></div>
-        <button type="button" class="icon" data-theme-toggle></button>
         <button type="button" class="icon" data-pause></button>
-        <button type="button" class="icon" data-collapse aria-label="Hide controls (H)" title="Hide (H)" aria-controls="panel">${ICONS.hide}</button>
+        <button type="button" class="icon" data-theme-toggle></button>
+        <button type="button" class="icon" data-collapse aria-label="Hide controls (H)" title="Hide (H)" aria-controls="panel">${ICONS.prev}</button>
       </header>
-      <div class="modes" role="group" aria-label="Mode">
-        <button type="button" data-mode="sea">Open sea</button>
-        <button type="button" data-mode="watch">${ICONS.eye}Watch</button>
-      </div>
+      <div class="tabs" role="tablist" aria-label="Settings">${tabs.map(([t, label]) => `<button type="button" role="tab" id="tab-${t}" data-tab="${t}" aria-controls="pane-${t}">${label}</button>`).join("")}</div>
 
-      <div class="page" id="page-sea">
-        <div class="block">
-          <div class="label"><span>Animals at once</span><span class="hint">the school counts as 1</span></div>
-          <div class="stepper"><button type="button" class="icon" data-less aria-label="Fewer animals">${ICONS.minus}</button><output data-count aria-live="polite"></output><button type="button" class="icon" data-more aria-label="More animals">${ICONS.plus}</button></div>
-        </div>
-        <div class="block">
-          <div class="label"><span>Species that appear</span><span class="links"><button type="button" data-all>All</button><button type="button" data-none>None</button></span></div>
-          ${GROUPS.map(([group, names]) => `<div class="group">${group}</div><div class="chips">${names.map((n) => `<button type="button" class="chip" data-kind="${n}" title="${LABELS[n][1]}">${dot(n)}<span class="name">${LABELS[n][0]}</span><span class="here" data-here="${n}" title="On screen now"></span></button>`).join("")}</div>`).join("")}
-        </div>
-      </div>
-
-      <div class="page" id="page-watch">
-        <div class="watching">
-          <div class="row">
-            <button type="button" class="icon" data-step="-1" aria-label="Previous animal (\u2190)" title="Previous (\u2190)">${ICONS.prev}</button>
-            <div class="who"><b data-who></b><span data-who-size></span></div>
-            <button type="button" class="icon" data-step="1" aria-label="Next animal (\u2192)" title="Next (\u2192)">${ICONS.next}</button>
+      <div class="body">
+        <div class="pane sep" id="pane-animals" role="tabpanel" aria-labelledby="tab-animals">
+          ${toggle("watch", "Watch one animal", "Alone, kept in the middle")}
+          <div id="page-sea">
+            <div class="row"><span>Animals at once<span class="hint">A school counts as one</span></span><div class="stepper"><button type="button" class="icon" data-less aria-label="Fewer animals">${ICONS.minus}</button><output data-count aria-live="polite"></output><button type="button" class="icon" data-more aria-label="More animals">${ICONS.plus}</button></div></div>
+            <div class="row rule"><span>Species</span><span class="links"><button type="button" data-all>All</button><button type="button" data-none>None</button></span></div>
+            ${GROUPS.map(([group, names], i) => `<div class="head"${i === 0 ? ' style="margin-top:2px"' : ""}>${group}</div><div class="chips">${names.map((n) => `<button type="button" class="chip" data-kind="${n}" title="${LABELS[n][1]}">${dot(n)}<span class="name">${LABELS[n][0]}</span><span class="here" data-here="${n}" title="On screen now"></span></button>`).join("")}</div>`).join("")}
+          </div>
+          <div id="page-watch">
+            <div class="who">
+              <button type="button" class="icon" data-step="-1" aria-label="Previous animal (\u2190)" title="Previous (\u2190)">${ICONS.prev}</button>
+              <div><b data-who></b><span data-who-size></span></div>
+              <button type="button" class="icon" data-step="1" aria-label="Next animal (\u2192)" title="Next (\u2192)">${ICONS.next}</button>
+            </div>
+            <div class="row"><span>Depth</span>${seg("level", "Depth", [["1", "Shallow"], ["2", "Mid"], ["3", "Deep"]])}</div>
+            <div class="cards" style="margin-top:8px">${ORDER.map((n) => `<button type="button" class="card" data-watch="${n}" title="${LABELS[n][1]}">${dot(n)}<span class="name">${LABELS[n][0]}</span><span class="size">${sizeOf2(n)}</span></button>`).join("")}</div>
           </div>
         </div>
-        <div class="block pair"><span>Depth</span>${seg("level", "Depth", [["1", "Shallow"], ["2", "Mid"], ["3", "Deep"]])}</div>
-        <div class="cards block">${ORDER.map((n) => `<button type="button" class="card" data-watch="${n}" title="${LABELS[n][1]}">${dot(n)}<span class="name">${LABELS[n][0]}</span><span class="size">${sizeOf2(n)}</span></button>`).join("")}</div>
+
+        ${looks === void 0 ? "" : `<div class="pane" id="pane-looks" role="tabpanel" aria-labelledby="tab-looks">
+          <div class="looks"><button type="button" class="swatch" data-look="" style="--ink:var(--sea-ink);--paper:var(--sea)"><span class="sample none" aria-hidden="true"><i></i></span><span class="name">None</span></button>${looks.map(swatch).join("")}</div>
+          <div class="tune" data-row="tune">${TUNE.map(([key, label, max]) => slider(`tune-${key}`, `data-tune="${key}"`, label, 0, max, 0.01)).join("")}${slider("look-cell", 'data-set="cell"', "Cell size", 6, 20, 1)}</div>
+        </div>`}
+
+        <div class="pane sep" id="pane-scene" role="tabpanel" aria-labelledby="tab-scene">
+          <div data-row="mosaic">
+            ${toggle("mosaic", "Mosaic", "Tiles, not smooth shapes")}
+            <div data-row="tiles">${slider("cell", 'data-set="cell"', "Tile size", 6, 20, 1)}</div>
+          </div>
+          ${toggle("grid", "Grid", "Faint lines over the water")}
+          ${toggle("mono", "Mono", "Black and white, not blue")}
+          ${toggle("surface", "Surface light", "Ripples of light from above")}
+          <div>${slider("zoomOut", 'data-set="zoomOut"', "Distance", 0.6, 3, 0.1)}</div>
+          <div class="row"><span>Speed</span>${seg("speed", "Speed", [["0.5", "0.5\xD7"], ["1", "1\xD7"], ["2", "2\xD7"]])}</div>
+        </div>
       </div>
 
-      <div class="shared">
-        <div class="section">View</div>
-        ${looks === void 0 ? "" : `<div class="block"><div class="label"><span>Look</span><span class="hint">over the smooth sea</span></div><div class="chips three"><button type="button" class="chip" data-look=""><span class="name">None</span></button>${looks.map((l) => `<button type="button" class="chip" data-look="${l.name}"><span class="name">${l.label}</span></button>`).join("")}</div></div>
-        <div class="tune" data-row="tune">${TUNE.map(([key, label, max]) => `<div class="block"><div class="label"><label for="tune-${key}">${label}</label></div><input id="tune-${key}" data-tune="${key}" type="range" min="0" max="${max}" step="0.01"></div>`).join("")}</div>`}
-        <div class="block pair" data-row="style"><span>Style</span>${seg("style", "Style", [["mosaic", "Mosaic"], ["smooth", "Smooth"]])}</div>
-        <div class="block pair"><span>Surface</span>${seg("surface", "Surface", [["on", "Lit"], ["off", "Off"]])}</div>
-        <div class="block pair"><span>Sea</span>${seg("colour", "Sea", [["on", "Blue"], ["off", "Mono"]])}</div>
-        <div class="block">
-          <div class="label"><label for="zoomOut">Distance</label><span class="hint" data-value="zoomOut"></span></div>
-          <input id="zoomOut" type="range" min="0.6" max="3" step="0.1">
-          <div class="ends"><span>Near</span><span>Far</span></div>
-        </div>
-        <div class="block" data-row="cell">
-          <div class="label"><label for="cell" data-cell-label></label><span class="hint" data-value="cell"></span></div>
-          <input id="cell" type="range" min="6" max="20" step="1">
-          <div class="ends"><span>Fine</span><span>Coarse</span></div>
-        </div>
-        <div class="block pair" data-row="grid"><span>Grid</span>${seg("grid", "Grid", [["on", "On"], ["off", "Off"]])}</div>
-        <div class="block pair"><span>Speed</span>${seg("speed", "Speed", [["0.5", "0.5\xD7"], ["1", "1\xD7"], ["2", "2\xD7"]])}</div>
-      </div>
-      ${exportFile === void 0 ? "" : '<div class="exporting"><button type="button" class="export" data-export>Export</button><div class="note" data-export-note aria-live="polite"></div></div>'}
-
-      <footer><span><kbd>Space</kbd> pause</span><span><kbd>H</kbd> hide</span><span><kbd>\u2190</kbd><kbd>\u2192</kbd> change animal</span><span><kbd>Esc</kbd> back to the sea</span></footer>
-    </div>
-    <button type="button" class="fab glass" data-open aria-label="Show controls (H)" title="Show controls (H)" aria-controls="panel">${ICONS.sliders}</button>
+      <footer${exportFile === void 0 ? ' class="bare"' : ""}>
+        <div class="keys"><span><kbd>Space</kbd>pause</span><span><kbd>H</kbd>hide</span><span><kbd>\u2190</kbd><kbd>\u2192</kbd>animal</span><span><kbd>Esc</kbd>sea</span></div>
+        ${exportFile === void 0 ? "" : '<button type="button" class="export" data-export>Export</button><div class="note" data-export-note aria-live="polite"></div>'}
+      </footer>
+    </section>
+    <button type="button" class="fab" data-open aria-label="Show controls (H)" title="Show controls (H)" aria-controls="panel">${ICONS.sliders}</button>
   </div>`;
   const $ = (sel) => shadow.querySelector(sel);
   const $$ = (sel) => [...shadow.querySelectorAll(sel)];
   const wrap = $(".wrap");
+  const panel = $(".panel");
   let last = settings.observe ?? "white";
+  let tab = "animals";
+  let left = 0;
+  let below = 0;
+  const measure = () => {
+    const open = !wrap.classList.contains("closed");
+    const sheet = wrap.clientWidth < NARROW;
+    left = open && !sheet ? panel.offsetLeft + panel.offsetWidth : 0;
+    below = open && sheet ? wrap.clientHeight - panel.offsetTop : 0;
+  };
   const set = (patch) => {
+    const note = shadow.querySelector("[data-export-note]");
+    if (note !== null) note.textContent = "";
     Object.assign(settings, patch);
     change(patch);
     refresh();
@@ -2346,67 +2413,84 @@ function mountPanel(host, settings, change, inView, exportFile, looks) {
     const i = settings.observe === null ? by > 0 ? -1 : 0 : ORDER.indexOf(settings.observe);
     watch(ORDER[(i + by + ORDER.length) % ORDER.length]);
   };
-  const toggle = (open) => {
+  const fold = (open) => {
     wrap.classList.toggle("closed", !open);
+    measure();
     $(open ? "[data-collapse]" : "[data-open]").focus();
+  };
+  const show = (to) => {
+    tab = to;
+    for (const b of $$("[data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+    for (const [t] of tabs) $(`#pane-${t}`).hidden = t !== tab;
+    $(".body").scrollTop = 0;
+    const row = shadow.querySelector(".looks");
+    const on = row?.querySelector('[aria-pressed="true"]');
+    if (tab === "looks" && row != null && on != null && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
   };
   function status() {
     const here = inView();
     const text = settings.observe !== null ? `Watching: ${LABELS[settings.observe][1]}` : settings.paused ? "Paused" : here.length === 0 ? "Waiting for the next animal" : `${here.length} ${here.length === 1 ? "animal" : "animals"} on screen`;
-    $("[data-status]").textContent = text;
+    const line = $("[data-status]");
+    if (line.textContent !== text) line.textContent = text;
     wrap.classList.toggle("paused", settings.paused);
     for (const el of $$("[data-here]")) el.classList.toggle("on", settings.observe === null && here.includes(el.dataset.here));
   }
+  const range = (input, value, text) => {
+    input.value = String(value);
+    input.style.setProperty("--p", `${(value - Number(input.min)) / (Number(input.max) - Number(input.min)) * 100}%`);
+    input.previousElementSibling.lastElementChild.textContent = text;
+  };
   function refresh() {
-    wrap.classList.toggle("light", settings.theme === "light");
+    const dark = settings.theme === "dark";
+    wrap.classList.toggle("light", !dark);
+    wrap.style.setProperty("--sea", settings.colour ? dark ? OCEAN_NIGHT : OCEAN_DAY : dark ? MONO_NIGHT : MONO_DAY);
+    wrap.style.setProperty("--sea-ink", settings.colour ? dark ? "#86a9bd" : "#123247" : dark ? "#a3a3a3" : "#2c3438");
     const pause = $("[data-pause]");
     pause.innerHTML = settings.paused ? ICONS.play : ICONS.pause;
     pause.setAttribute("aria-label", settings.paused ? "Resume (space)" : "Pause (space)");
     pause.title = settings.paused ? "Resume (space)" : "Pause (space)";
+    const theme = $("[data-theme-toggle]");
+    theme.innerHTML = dark ? ICONS.sun : ICONS.moon;
+    theme.setAttribute("aria-label", dark ? "Light theme" : "Dark theme");
+    theme.title = dark ? "Light theme" : "Dark theme";
     const watching = settings.observe !== null;
-    for (const b of $$("[data-mode]")) b.setAttribute("aria-pressed", String(b.dataset.mode === "watch" === watching));
+    const look = settings.look ?? null;
+    const mosaic = look === null && settings.style === "mosaic";
+    const on = { watch: watching, mosaic, grid: settings.grid, mono: !settings.colour, surface: settings.surface };
+    for (const b of $$("[data-switch]")) b.setAttribute("aria-checked", String(on[b.dataset.switch]));
     $("#page-sea").hidden = watching;
     $("#page-watch").hidden = !watching;
-    const count = $("[data-count]");
-    count.textContent = String(settings.atOnce);
+    $("[data-count]").textContent = String(settings.atOnce);
     $("[data-less]").disabled = settings.atOnce <= 1;
     $("[data-more]").disabled = settings.atOnce >= 8;
     for (const b of $$("[data-kind]")) b.setAttribute("aria-pressed", String(settings.species.includes(b.dataset.kind)));
     for (const b of $$("[data-speed]")) b.setAttribute("aria-pressed", String(Number(b.dataset.speed) === settings.speed));
-    const theme = $("[data-theme-toggle]");
-    const toLight = settings.theme === "dark";
-    theme.innerHTML = toLight ? ICONS.sun : ICONS.moon;
-    theme.setAttribute("aria-label", toLight ? "Light theme" : "Dark theme");
-    theme.title = toLight ? "Light theme" : "Dark theme";
-    for (const b of $$("[data-style]")) b.setAttribute("aria-pressed", String(b.dataset.style === settings.style));
     for (const b of $$("[data-level]")) b.setAttribute("aria-pressed", String(Number(b.dataset.level) === settings.level));
-    for (const b of $$("[data-surface]")) b.setAttribute("aria-pressed", String(b.dataset.surface === "on" === settings.surface));
-    for (const b of $$("[data-grid]")) b.setAttribute("aria-pressed", String(b.dataset.grid === "on" === settings.grid));
-    for (const b of $$("[data-colour]")) b.setAttribute("aria-pressed", String(b.dataset.colour === "on" === settings.colour));
     for (const b of $$("[data-watch]")) b.setAttribute("aria-pressed", String(b.dataset.watch === settings.observe));
     if (settings.observe !== null) {
       $("[data-who]").textContent = LABELS[settings.observe][1];
       $("[data-who-size]").textContent = sizeOf2(settings.observe);
     }
-    $("#zoomOut").value = String(settings.zoomOut);
-    $('[data-value="zoomOut"]').textContent = `${settings.zoomOut.toFixed(1)}\xD7`;
-    $("#cell").value = String(settings.cell);
-    $('[data-value="cell"]').textContent = String(settings.cell);
-    const look = settings.look ?? null;
+    range($("#zoomOut"), settings.zoomOut, `${settings.zoomOut.toFixed(1)}\xD7`);
+    for (const input of $$('[data-set="cell"]')) range(input, settings.cell, String(settings.cell));
     for (const b of $$("[data-look]")) b.setAttribute("aria-pressed", String(b.dataset.look === (look?.name ?? "")));
     for (const row of $$('[data-row="tune"]')) row.hidden = look === null;
-    if (look !== null) for (const input of $$("[data-tune]")) input.value = String(look[input.dataset.tune]);
-    $('[data-row="style"]').hidden = look !== null;
-    $("[data-cell-label]").textContent = look === null ? "Mosaic tile" : "Cell";
-    $('[data-row="cell"]').hidden = look === null && settings.style !== "mosaic";
-    $('[data-row="grid"]').hidden = look !== null || settings.style !== "mosaic";
+    if (look !== null) for (const input of $$("[data-tune]")) range(input, look[input.dataset.tune], percent(look[input.dataset.tune]));
+    $('[data-row="mosaic"]').hidden = look !== null;
+    $('[data-row="tiles"]').hidden = !mosaic;
+    $('[data-switch="grid"]').hidden = !mosaic;
     status();
   }
   shadow.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (b === null) return;
     const d = b.dataset;
-    if (d.mode !== void 0) watch(d.mode === "watch" ? settings.observe ?? last : null);
+    if (d.tab !== void 0) show(d.tab);
+    else if (d.switch === "watch") watch(settings.observe === null ? last : null);
+    else if (d.switch === "mosaic") set({ style: settings.style === "mosaic" ? "smooth" : "mosaic" });
+    else if (d.switch === "grid") set({ grid: !settings.grid });
+    else if (d.switch === "mono") set({ colour: !settings.colour });
+    else if (d.switch === "surface") set({ surface: !settings.surface });
     else if (d.kind !== void 0) {
       const kind = d.kind;
       set({ species: settings.species.includes(kind) ? settings.species.filter((n) => n !== kind) : [...settings.species, kind] });
@@ -2414,12 +2498,8 @@ function mountPanel(host, settings, change, inView, exportFile, looks) {
     else if (d.step !== void 0) step(Number(d.step));
     else if (d.speed !== void 0) set({ speed: Number(d.speed) });
     else if (b.hasAttribute("data-theme-toggle")) set({ theme: settings.theme === "dark" ? "light" : "dark" });
-    else if (d.style !== void 0) set({ style: d.style });
     else if (d.look !== void 0) set({ look: d.look === "" ? null : { ...looks.find((l) => l.name === d.look) } });
     else if (d.level !== void 0) set({ level: Number(d.level) });
-    else if (d.surface !== void 0) set({ surface: d.surface === "on" });
-    else if (d.grid !== void 0) set({ grid: d.grid === "on" });
-    else if (d.colour !== void 0) set({ colour: d.colour === "on" });
     else if (b.hasAttribute("data-pause")) set({ paused: !settings.paused });
     else if (b.hasAttribute("data-less")) set({ atOnce: Math.max(1, settings.atOnce - 1) });
     else if (b.hasAttribute("data-more")) set({ atOnce: Math.min(8, settings.atOnce + 1) });
@@ -2429,14 +2509,35 @@ function mountPanel(host, settings, change, inView, exportFile, looks) {
       b.disabled = true;
       const note = $("[data-export-note]");
       exportFile().then((text) => note.textContent = text).catch((err) => note.textContent = `Could not export: ${String(err)}`).finally(() => b.disabled = false);
-    } else if (b.hasAttribute("data-collapse")) toggle(false);
-    else if (b.hasAttribute("data-open")) toggle(true);
+    } else if (b.hasAttribute("data-collapse")) fold(false);
+    else if (b.hasAttribute("data-open")) fold(true);
   });
   shadow.addEventListener("input", (e) => {
     const input = e.target;
-    if (input.id === "cell" || input.id === "zoomOut") set({ [input.id]: Number(input.value) });
+    if (input.dataset.set !== void 0) set({ [input.dataset.set]: Number(input.value) });
     else if (input.dataset.tune !== void 0 && settings.look != null) set({ look: { ...settings.look, [input.dataset.tune]: Number(input.value) } });
   });
+  const head = $("header");
+  let pulled;
+  head.addEventListener("pointerdown", (e) => {
+    if (wrap.clientWidth >= NARROW || e.target.closest("button") !== null) return;
+    pulled = e.clientY;
+    head.setPointerCapture(e.pointerId);
+    panel.style.transition = "none";
+  });
+  head.addEventListener("pointermove", (e) => {
+    if (pulled !== void 0) panel.style.transform = `translateY(${Math.max(0, e.clientY - pulled)}px)`;
+  });
+  const drop = (e) => {
+    if (pulled === void 0) return;
+    const far = e.type === "pointerup" && e.clientY - pulled > 80;
+    pulled = void 0;
+    panel.style.transition = "";
+    panel.style.transform = "";
+    if (far) fold(false);
+  };
+  head.addEventListener("pointerup", drop);
+  head.addEventListener("pointercancel", drop);
   const keys = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const t = e.composedPath()[0];
@@ -2444,7 +2545,7 @@ function mountPanel(host, settings, change, inView, exportFile, looks) {
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || t?.isContentEditable === true) return;
     const onButton = tag === "BUTTON";
     if (e.key === " " && !onButton) set({ paused: !settings.paused });
-    else if (e.key === "h" || e.key === "H") toggle(wrap.classList.contains("closed"));
+    else if (e.key === "h" || e.key === "H") fold(wrap.classList.contains("closed"));
     else if (e.key === "Escape" && settings.observe !== null) watch(null);
     else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && settings.observe !== null) step(e.key === "ArrowRight" ? 1 : -1);
     else return;
@@ -2452,15 +2553,20 @@ function mountPanel(host, settings, change, inView, exportFile, looks) {
   };
   window.addEventListener("keydown", keys);
   const ticker = window.setInterval(status, 700);
-  if (host.clientWidth < 640) wrap.classList.add("closed");
   refresh();
+  show(tab);
+  const sized = new ResizeObserver(measure);
+  sized.observe(wrap);
+  measure();
   return {
     remove: () => {
       window.removeEventListener("keydown", keys);
       clearInterval(ticker);
+      sized.disconnect();
       root.remove();
     },
-    covered: () => wrap.classList.contains("closed") ? 0 : host.getBoundingClientRect().right - $(".panel").getBoundingClientRect().left
+    covered: () => left,
+    under: () => below
   };
 }
 
@@ -2639,8 +2745,10 @@ function mountOpenWater(host, options = {}) {
   function view() {
     if (watch === void 0) return { animals: sea.animals, left: 0, top: 0, s: scale };
     const s = canvas.width / watch.view;
-    const free = canvas.width - (panel?.covered() ?? 0) * (canvas.width / Math.max(1, host.clientWidth));
-    return { animals: watch.sea.animals, left: watch.x - free / 2 / s, top: watch.y - canvas.height / s / 2, s };
+    const k = canvas.width / Math.max(1, host.clientWidth);
+    const cx = (canvas.width + (panel?.covered() ?? 0) * k) / 2;
+    const cy = (canvas.height - (panel?.under() ?? 0) * k) / 2;
+    return { animals: watch.sea.animals, left: watch.x - cx / s, top: watch.y - cy / s, s };
   }
   function specks(v) {
     const g = watch.view / 6;

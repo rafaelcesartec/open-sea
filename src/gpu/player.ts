@@ -47,8 +47,9 @@ export type App = {
   apply: (patch: Partial<Settings>) => void
   /** The kinds in view now. */
   inView: () => Names
-  /** How much of the host's width (CSS pixels, from the right) something covers: a watched animal is framed in the rest. */
-  cover: (covered: () => number) => void
+  /** How much of the host (CSS pixels) something covers, of its width from the left and of its height from the
+   * bottom: a watched animal is framed in the rest. */
+  cover: (covered: () => number, under: () => number) => void
   stop: () => void
 }
 
@@ -110,6 +111,7 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
   const LK = new Float32Array(9)
   let watch: { sea: Sea; kind: Kind; view: number; x: number; y: number } | undefined
   let covered = (): number => 0
+  let under = (): number => 0
   const deep = new Float32Array(3)
   const waterRGB: [number, number, number] = [0, 0, 0]
   // Everything that differs between the themes, dark then light, as `tint` mixes it: water, deep, then gfx.water's
@@ -280,9 +282,10 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
       return sea
     }
     V.vs = canvas.width / watch.view
-    const free = canvas.width - covered() * (canvas.width / Math.max(1, host.clientWidth))
-    V.vl = watch.x - free / 2 / V.vs
-    V.vt = watch.y - canvas.height / V.vs / 2
+    // In the middle of the water left free: the panel covers the left of it, or, as a sheet, the bottom.
+    const k = canvas.width / Math.max(1, host.clientWidth)
+    V.vl = watch.x - (canvas.width + covered() * k) / 2 / V.vs
+    V.vt = watch.y - (canvas.height - under() * k) / 2 / V.vs
     gfx.water[20] = V.vl
     gfx.water[21] = V.vt
     gfx.water[22] = V.vs
@@ -649,8 +652,9 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
     },
     apply,
     inView: () => [...new Set(sea.animals.slice(0, sea.n).map(a => KD[a.kind]!.name))] as Names,
-    cover: c => {
+    cover: (c, u) => {
       covered = c
+      under = u
     },
     stop: () => {
       cancelAnimationFrame(frame)

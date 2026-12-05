@@ -105,8 +105,8 @@ fn sig(c: vec3f) -> f32 {
   } else if (u.ink.w > 1.5) {
     ink = stops(l);
   } else if (u.ink.w > .5) {
-    // The sea's colour at full strength (how full the cell is already says how bright); on a light sea, as ink.
-    ink = mix(cv / max(max(cv.r, max(cv.g, cv.b)), .04) * mix(.6, 1., l), cv * .45, u.water.w);
+    // The sea's colour at full strength (how full the cell is already says how bright); on light paper, as ink.
+    ink = mix(cv / max(max(cv.r, max(cv.g, cv.b)), .04) * mix(.6, 1., l), cv * .45, smoothstep(.15, .4, dot(u.paper.rgb, vec3f(.3333))));
   }
 
   let mode = u.grid.w;

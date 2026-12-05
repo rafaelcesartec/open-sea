@@ -89,7 +89,7 @@ async function start(): Promise<void> {
     }
   }
   const panel = mountPanel(host, settings, change, app.inView, () => exportFile(settings), LOOKS)
-  app.cover(panel.covered)
+  app.cover(panel.covered, panel.under)
 }
 
 void start()
