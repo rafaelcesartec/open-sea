@@ -146,6 +146,7 @@ claude --plugin-dir theme           # a session with the theme from this folder;
 - `src/mosaic.ts`: the mosaic's tiles (the same as the page's) and the mosaic with no canvas.
 - `src/backdrop.ts`: the sea as the Claude app's background; `theme/` is the mod that uses it.
 - `src/gpu/`: the same sea on WebGPU, as one file (`npm run build:gpu`, into `dist/index.html`), with an Export button that writes it for another site. A port: a change to the simulation or the drawings is carried over as [src/gpu/README.md](src/gpu/README.md) says.
+- `src/3d/`: the same sea in 3D, still in progress: the simulation of `src/gpu/` swims meshes built from the animals' real proportions (`mesh.ts`), seen from above by a camera that never moves (`camera.ts`), lit and fogged by the water (`scene.wgsl`, `post.wgsl`) and drawn as glyphs (`glyph.wgsl`, the presets in `ascii.ts`). Built by `npm run build:gpu` into `dist/3d.html`, with the same panel and Export. The water's light (fog with a closed form, one animated texture for caustics and shafts, shafts marched on the screen) follows the methods of [abyssal-garden](https://github.com/Noniv/abyssal-garden) (MIT), written anew here.
 
 Everything is TypeScript; the only JavaScript is what is built (`open-water.js` and `theme/hooks/backdrop.js`) and `theme/hooks/make-colors.js`, copied as it came from the Claude Code mod kit. It works the same with Node or Bun:
 

@@ -42,6 +42,8 @@ const bundle = async entry => {
 }
 const player = await bundle('src/gpu/play.ts')
 const site = await bundle('src/gpu/site.ts')
+// The 3D sea (src/3d/): the same page and the same site script, with its own player.
+const player3 = await bundle('src/3d/play.ts')
 // The author's photo before the GitHub mark, inline as the rest of the page is: 72 px, sharp at 3× for its 22 px.
 const avatar = readFileSync('assets/self.jpg').toString('base64')
 const favicon = readFileSync('assets/favicon.svg').toString('base64')
@@ -49,8 +51,12 @@ const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta n
 mkdirSync('dist', { recursive: true })
 const file = debug ? 'dist/debug.html' : 'dist/index.html'
 writeFileSync(file, html)
+const file3 = debug ? 'dist/3d-debug.html' : 'dist/3d.html'
+const html3 = html.split(player).join(player3)
+writeFileSync(file3, html3)
 // The link preview (X, WhatsApp…): scrapers need a real URL, so it is a file next to the page, not inline.
 copyFileSync('assets/og.png', 'dist/og.png')
 const kb = n => `${(n / 1024).toFixed(1)} KB`
 console.log(`player alone (what Export writes): ${kb(Buffer.byteLength(player))} minified, ${kb(gzipSync(player, { level: 9 }).length)} gzip`)
+console.log(`3D player alone: ${kb(Buffer.byteLength(player3))} minified, ${kb(gzipSync(player3, { level: 9 }).length)} gzip; ${file3}: ${kb(Buffer.byteLength(html3))}`)
 console.log(`${file}: ${kb(Buffer.byteLength(html))} minified, ${kb(gzipSync(html, { level: 9 }).length)} gzip, ${kb(brotliCompressSync(html).length)} brotli`)

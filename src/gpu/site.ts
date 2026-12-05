@@ -7,7 +7,8 @@ import { KINDS } from './reference/sim.ts'
 import type { Names, play as Play } from './player.ts'
 
 const SAVED = 'open-water:settings'
-const { play } = (globalThis as unknown as { OpenWater: { play: typeof Play } }).OpenWater
+// `presets`: only the 3D player has them (src/3d/play.ts): the looks its glyphs can take, each its id and its name.
+const { play, presets } = (globalThis as unknown as { OpenWater: { play: typeof Play; presets?: [string, string][] } }).OpenWater
 
 function defaults(): Settings {
   return { theme: 'dark', style: 'mosaic', zoomOut: 1.5, cell: 10, atOnce: 4, species: KINDS.map(k => k.name) as Names, speed: 1, paused: false, observe: null, level: 1, surface: true, colour: true, grid: true }
@@ -34,6 +35,8 @@ function load(): Settings {
   settings.level = [1, 2, 3].includes(settings.level) ? settings.level : 1
   settings.species = (Array.isArray(settings.species) ? KINDS.map(k => k.name).filter(n => (settings.species as string[]).includes(n)) : KINDS.map(k => k.name)) as Names
   settings.observe = null
+  if (presets === undefined) delete settings.preset
+  else if (!presets.some(([id]) => id === settings.preset)) settings.preset = presets[0]![0]
   return settings
 }
 
@@ -44,9 +47,10 @@ const kb = (n: number): string => `${(n / 1024).toFixed(1)} KB`
 async function exportFile(settings: Settings): Promise<string> {
   const player = document.getElementById('ow-player')!.textContent!
   const [night, day] = settings.colour ? ['#0a2034', '#2f86ad'] : ['#191919', '#dde6e9']
-  const { atOnce, species, style, surface, colour, zoomOut, cell, grid, speed } = settings
+  const { atOnce, species, style, surface, colour, zoomOut, cell, grid, speed, preset } = settings
   // Always the open sea; the theme is left out: the file follows the visitor's browser (play.ts).
-  const fixed = { atOnce, species, style, surface, colour, zoomOut, cell, grid, speed, paused: false, observe: null, level: 1 }
+  // `preset`, when there is none (the 2D sea), is left out by JSON.stringify.
+  const fixed = { atOnce, species, style, surface, colour, zoomOut, cell, grid, speed, preset, paused: false, observe: null, level: 1 }
   // `<` written as \u003c, so nothing in the settings can close the script.
   const config = JSON.stringify(fixed).replace(/</g, '\\u003c')
   const html =
@@ -82,7 +86,7 @@ async function start(): Promise<void> {
       // Not remembered: no storage here.
     }
   }
-  const panel = mountPanel(host, settings, change, app.inView, () => exportFile(settings))
+  const panel = mountPanel(host, settings, change, app.inView, () => exportFile(settings), presets)
   app.cover(panel.covered)
 }
 

@@ -33,6 +33,8 @@ export type Settings = {
   colour: boolean
   /** Mosaic only: the faint grid and loose dashes over the water; off, the water is plain. */
   grid: boolean
+  /** The 3D sea only, mosaic only: which set of glyphs, colours and effects draws the picture (src/3d/ascii.ts). */
+  preset?: string
 }
 
 type Name = Kind['name']
@@ -264,6 +266,8 @@ export function mountPanel(
   inView: () => Name[],
   /** Given, an Export button: it makes a file of the sea as set, and says what it made. */
   exportFile?: () => Promise<string>,
+  /** Given (the 3D sea), a choice among these looks for the glyphs: each its id and its name. */
+  presets?: [string, string][],
 ): { remove: () => void; covered: () => number } {
   const root = document.createElement('div')
   host.appendChild(root)
@@ -312,6 +316,7 @@ export function mountPanel(
       <div class="shared">
         <div class="section">View</div>
         <div class="block pair"><span>Style</span>${seg('style', 'Style', [['mosaic', 'Mosaic'], ['smooth', 'Smooth']])}</div>
+        ${presets === undefined ? '' : `<div class="block" data-row="preset"><div class="label"><span>Glyphs</span></div><div class="chips">${presets.map(([id, name]) => `<button type="button" class="chip" data-preset="${id}"><span class="name">${name}</span></button>`).join('')}</div></div>`}
         <div class="block pair"><span>Surface</span>${seg('surface', 'Surface', [['on', 'Lit'], ['off', 'Off']])}</div>
         <div class="block pair"><span>Sea</span>${seg('colour', 'Sea', [['on', 'Blue'], ['off', 'Mono']])}</div>
         <div class="block">
@@ -413,6 +418,8 @@ export function mountPanel(
     // The tile only matters in the mosaic.
     $<HTMLDivElement>('[data-row="cell"]').hidden = settings.style !== 'mosaic'
     $<HTMLDivElement>('[data-row="grid"]').hidden = settings.style !== 'mosaic'
+    for (const b of $$<HTMLButtonElement>('[data-preset]')) b.setAttribute('aria-pressed', String(b.dataset.preset === settings.preset))
+    for (const row of $$<HTMLDivElement>('[data-row="preset"]')) row.hidden = settings.style !== 'mosaic'
     status()
   }
 
@@ -429,6 +436,7 @@ export function mountPanel(
     else if (d.speed !== undefined) set({ speed: Number(d.speed) })
     else if (b.hasAttribute('data-theme-toggle')) set({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
     else if (d.style !== undefined) set({ style: d.style as Settings['style'] })
+    else if (d.preset !== undefined) set({ preset: d.preset })
     else if (d.level !== undefined) set({ level: Number(d.level) as Settings['level'] })
     else if (d.surface !== undefined) set({ surface: d.surface === 'on' })
     else if (d.grid !== undefined) set({ grid: d.grid === 'on' })

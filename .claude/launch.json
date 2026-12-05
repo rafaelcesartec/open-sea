@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "open-sea",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "npm run build:gpu && python3 -m http.server 8787 -d dist"],
+      "port": 8787
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "../rafael/site", "run", "dev", "--", "--port", "4321"],
+      "port": 4321
+    }
+  ]
+}

@@ -2256,7 +2256,7 @@ kbd { font: 600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 
 @media (hover: none) { footer { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 `;
-function mountPanel(host, settings, change, inView, exportFile) {
+function mountPanel(host, settings, change, inView, exportFile, presets) {
   const root = document.createElement("div");
   host.appendChild(root);
   const shadow = root.attachShadow({ mode: "open" });
@@ -2302,6 +2302,7 @@ function mountPanel(host, settings, change, inView, exportFile) {
       <div class="shared">
         <div class="section">View</div>
         <div class="block pair"><span>Style</span>${seg("style", "Style", [["mosaic", "Mosaic"], ["smooth", "Smooth"]])}</div>
+        ${presets === void 0 ? "" : `<div class="block" data-row="preset"><div class="label"><span>Glyphs</span></div><div class="chips">${presets.map(([id, name]) => `<button type="button" class="chip" data-preset="${id}"><span class="name">${name}</span></button>`).join("")}</div></div>`}
         <div class="block pair"><span>Surface</span>${seg("surface", "Surface", [["on", "Lit"], ["off", "Off"]])}</div>
         <div class="block pair"><span>Sea</span>${seg("colour", "Sea", [["on", "Blue"], ["off", "Mono"]])}</div>
         <div class="block">
@@ -2388,6 +2389,8 @@ function mountPanel(host, settings, change, inView, exportFile) {
     $('[data-value="cell"]').textContent = String(settings.cell);
     $('[data-row="cell"]').hidden = settings.style !== "mosaic";
     $('[data-row="grid"]').hidden = settings.style !== "mosaic";
+    for (const b of $$("[data-preset]")) b.setAttribute("aria-pressed", String(b.dataset.preset === settings.preset));
+    for (const row of $$('[data-row="preset"]')) row.hidden = settings.style !== "mosaic";
     status();
   }
   shadow.addEventListener("click", (e) => {
@@ -2403,6 +2406,7 @@ function mountPanel(host, settings, change, inView, exportFile) {
     else if (d.speed !== void 0) set({ speed: Number(d.speed) });
     else if (b.hasAttribute("data-theme-toggle")) set({ theme: settings.theme === "dark" ? "light" : "dark" });
     else if (d.style !== void 0) set({ style: d.style });
+    else if (d.preset !== void 0) set({ preset: d.preset });
     else if (d.level !== void 0) set({ level: Number(d.level) });
     else if (d.surface !== void 0) set({ surface: d.surface === "on" });
     else if (d.grid !== void 0) set({ grid: d.grid === "on" });
