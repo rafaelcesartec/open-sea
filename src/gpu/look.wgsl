@@ -127,15 +127,16 @@ fn sig(c: vec3f) -> f32 {
     // Dither: one bit a cell.
     cover = step(bayer(cell), l);
   } else if (mode < 4.5) {
-    // Studs: a brick, its stud lit from the top left, a seam round it. In the sea's own colours, one of five steps
-    // from the water's colour to the sea's; in any other ink, five steps of it from the paper.
+    // Studs: a brick, its stud lit from the top left, a seam round it. In the sea's own colours, in steps of an
+    // eighth from the water's colour to the sea's, never none (a deep animal is near the water's all over); in any
+    // other ink, five steps of it from the paper.
     let d = at - cs * .5;
     let r = length(d);
     let stud = cs.x * .3;
     let top = clamp(stud - r + .5, 0., 1.);
     let far = cv - u.water.rgb;
     if (u.ink.w > .5 && u.ink.w < 1.5) {
-      ink = u.water.rgb + far * floor(length(far) * 5. + .5) / max(length(far) * 5., .01);
+      ink = u.water.rgb + far * max(floor(length(far) * 8. + .5), 1.) / max(length(far) * 8., .01);
     } else {
       ink = mix(back, ink, max(floor(l * 5. + .5) / 5., .3));
     }

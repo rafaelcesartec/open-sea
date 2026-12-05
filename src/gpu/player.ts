@@ -16,6 +16,8 @@ import { M, createSea, fromFn, discsOf, middleOf, place, shift, spineOf, stepSea
 void CLEAR
 const FADE = 0.8
 const BLUR = 7
+/** Under a look, how far a deep animal goes to the water's colour: less, and sharp, or its cells come out empty. */
+const LOOK_FADE = 0.45
 const CAUSTIC_DAY = 0.26
 const CAUSTIC_NIGHT = 0.12
 const STEP = 1 / 60
@@ -107,6 +109,9 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
   let rows = 0
   // The mosaic, unless a look is on: a look is drawn over the smooth sea.
   let mosaic = false
+  // How far the deep go to the water's colour, and how blurred: FADE and BLUR, but for a look (LOOK_FADE, sharp).
+  let fade = FADE
+  let soft = BLUR
   // The look's ink, paper and glow, which change with the theme (see writeLook).
   const LK = new Float32Array(9)
   let watch: { sea: Sea; kind: Kind; view: number; x: number; y: number } | undefined
@@ -194,6 +199,8 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
     const cell = settings.cell
     const look = settings.look ?? null
     mosaic = look === null && settings.style === 'mosaic'
+    fade = look === null ? FADE : LOOK_FADE
+    soft = look === null ? BLUR : 0
     cols = Math.ceil(canvas.width / (cell * scale))
     rows = Math.ceil(canvas.height / (cell * scale))
     const t = cell * scale
@@ -376,7 +383,7 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
         pen.end()
         continue
       }
-      const blur = Math.max(0, a.depth - 0.25) * BLUR * V.vs
+      const blur = Math.max(0, a.depth - 0.25) * soft * V.vs
       const pad = (k.reach + 20) * V.vs + blur * 2 + 2
       const x0 = Math.max(0, Math.floor((BOX[0]! - V.vl) * V.vs - pad))
       const y0 = Math.max(0, Math.floor((BOX[1]! - V.vt) * V.vs - pad))
@@ -419,7 +426,7 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
         P[4] = V.vs * z
         P[5] = tx
         P[6] = ty
-        P[7] = a.depth * FADE
+        P[7] = a.depth * fade
         P[8] = light1
         P[9] = 1
         P[10] = a.depth
@@ -442,7 +449,7 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
       P[4] = V.vs * z * q
       P[5] = (tx - x0) * q + rx + 1
       P[6] = (ty - y0) * q + ry + 1
-      P[7] = a.depth * FADE
+      P[7] = a.depth * fade
       P[8] = light1
       P[9] = 1
       P[10] = a.depth

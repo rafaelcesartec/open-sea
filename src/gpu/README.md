@@ -94,6 +94,9 @@ the Claude theme do not.
   water's, so a look reads on the dark sea and the light one.
 - A look draws the animals alone: the water is its plain paper, with no marks of its own, and what plays over the
   picture (scanlines, grain, the vignette) plays only where an animal is.
+- Under a look the deep fade less and are not blurred (`LOOK_FADE` in `player.ts`): a cell is as full as its colour
+  is far from the water's, so the smooth sea's fade would leave a deep animal's cells empty. Depth still reads: the
+  animal is smaller and its marks thinner or dimmer.
 - Every look has both themes. A paper of the look's own is the dark theme's: on the light one the paper is the
   water's and the ink is drawn dark on it, with no glow (`tint` in `player.ts`, `u.water.w` in `look.wgsl`).
 - A look is a **shape** and a **colour** chosen apart (`look.ts`: `SHAPE_KEYS`, `COLOUR_KEYS`). The shape is what
