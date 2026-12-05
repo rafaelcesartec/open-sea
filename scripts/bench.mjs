@@ -2,7 +2,7 @@
 // GPU time per frame (timestamp queries), CPU time, frame intervals. ALLOC=1 also samples the JS allocations (by
 // function) and GC=1 traces the garbage collections, both from AFTER seconds in (default 8: past the warm-up); each
 // slows the page a little, so time without them.
-// `node scripts/bench.mjs [mosaic|smooth|a look's name] [seconds] [index|debug]`
+// `node scripts/bench.mjs [mosaic|smooth|a shape's name] [seconds] [index|debug]`
 
 import { open } from './chrome.mjs'
 

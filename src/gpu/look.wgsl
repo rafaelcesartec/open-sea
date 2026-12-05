@@ -1,5 +1,6 @@
 // A look: the smooth sea, already drawn, drawn again in cells. First each cell's colour (fsCells, a small target),
 // then the screen (fsLook): every cell as a glyph, a dot, a brick… as full as the cell is far from the water's colour.
+// Only the animals are drawn so: the water is the look's plain paper, with nothing playing over it.
 // What a look is made of is in look.ts; the looks themselves, in looks.ts.
 
 struct Look {
@@ -9,7 +10,7 @@ struct Look {
   grid: vec4f,
   // The ink; w: 0 that one colour, 1 the sea's own, 2 the four stops by brightness, 3 the stops down the screen.
   ink: vec4f,
-  // Behind the ink; w: how much of the sea (with the stops down the screen: of them) shows through it.
+  // Behind the ink; w: how much of the sea shows through it.
   paper: vec4f,
   p0: vec4f,
   p1: vec4f,
@@ -19,7 +20,7 @@ struct Look {
   water: vec4f,
   // Scanlines, vignette, shimmer, the sea's seconds.
   fx: vec4f,
-  // Contrast; the brightness under which a cell is empty; glow; how full the water's cells are (0: empty).
+  // Contrast; the brightness under which a cell is empty; glow.
   tone: vec4f,
   // The screen's curve, grain, flicker, and how far the rows slide (in cells).
   fx2: vec4f,
@@ -65,9 +66,10 @@ fn stops(l: f32) -> vec3f {
 }
 
 // How much there is to draw where the sea has colour `c`: how far it is from the water's, whichever the theme. On
-// the light sea the animals are nearer the water's colour, so the same distance counts for more.
+// the light sea a dark animal is far from the water all over, so the same distance counts for less: counted in
+// full, every cell of it would be full, and no shape would show.
 fn sig(c: vec3f) -> f32 {
-  let l = clamp(length(c - u.water.rgb) * mix(1.2, 2., u.water.w), 0., 1.);
+  let l = clamp(length(c - u.water.rgb) * mix(1.2, .9, u.water.w), 0., 1.);
   return clamp((clamp((l - u.tone.y) / (1. - u.tone.y), 0., 1.) - .5) * u.tone.x + .5, 0., 1.);
 }
 
@@ -78,7 +80,7 @@ fn sig(c: vec3f) -> f32 {
   var q = pos.xy / size - .5;
   q *= 1. + u.fx2.x * dot(q, q);
   if (max(abs(q.x), abs(q.y)) > .5) {
-    return vec4f(0., 0., 0., 1.);
+    return vec4f(u.paper.rgb, 1.);
   }
   var p = (q + .5) * size;
   // A current: each row of cells slides along, one way then the other. The picture under them stays where it is.
@@ -91,19 +93,15 @@ fn sig(c: vec3f) -> f32 {
   var l = sig(cv);
   // Shimmer: eight times a second some cells come out a little fuller or thinner. Empty water stays empty.
   l = clamp(l + (hash(cell + floor(u.fx.w * 8.) * vec2f(.37, .71)) - .5) * u.fx.z * .3 * step(.02, l), 0., 1.);
-  // What the animal alone gives, before the water's own cells are filled in.
-  let real = l;
-  l = max(l, u.tone.w * (.3 + .7 * h));
 
   var ink = u.ink.rgb;
-  var back = mix(u.paper.rgb, cv, u.paper.w);
+  let back = mix(u.paper.rgb, cv, u.paper.w);
   if (u.ink.w > 2.5) {
-    ink = stops(pos.y / size.y + .06 * sin(pos.x / size.x * 4. + u.fx.w * .25));
-    back = mix(u.paper.rgb, ink, u.paper.w);
-    // An animal stands out of water that is full of marks too: its own are paler.
-    ink = mix(ink, vec3f(1.), .45 * real);
+    // The stops run down the screen, and show where an animal is; darker on light paper.
+    ink = stops(pos.y / size.y + .06 * sin(pos.x / size.x * 4. + u.fx.w * .25)) * mix(1., .62, u.water.w);
   } else if (u.ink.w > 1.5) {
-    ink = stops(l);
+    // On light paper the stops run the other way: the fullest cells the darkest.
+    ink = stops(mix(l, .7 * (1. - l), u.water.w));
   } else if (u.ink.w > .5) {
     // The sea's colour at full strength (how full the cell is already says how bright); on light paper, as ink.
     ink = mix(cv / max(max(cv.r, max(cv.g, cv.b)), .04) * mix(.6, 1., l), cv * .45, smoothstep(.15, .4, dot(u.paper.rgb, vec3f(.3333))));
@@ -123,20 +121,25 @@ fn sig(c: vec3f) -> f32 {
     let sub = cs / vec2f(2., 4.);
     let pip = floor(at / sub);
     let mid = (pip + .5) * sub;
-    let there = max(sig(textureSampleLevel(tS, sL, (cell * cs + mid - vec2f(slide, 0.)) / size, 0.).rgb), u.tone.w * h);
+    let there = sig(textureSampleLevel(tS, sL, (cell * cs + mid - vec2f(slide, 0.)) / size, 0.).rgb);
     cover = step(bayer(cell * vec2f(2., 4.) + pip), there) * clamp(min(sub.x, sub.y) * .38 - length(at - mid) + .5, 0., 1.);
   } else if (mode < 3.5) {
     // Dither: one bit a cell.
     cover = step(bayer(cell), l);
   } else if (mode < 4.5) {
-    // Studs: a brick one of five steps from the water's colour to the sea's, its stud lit from the top left, a seam
-    // round it.
+    // Studs: a brick, its stud lit from the top left, a seam round it. In the sea's own colours, one of five steps
+    // from the water's colour to the sea's; in any other ink, five steps of it from the paper.
     let d = at - cs * .5;
     let r = length(d);
     let stud = cs.x * .3;
     let top = clamp(stud - r + .5, 0., 1.);
     let far = cv - u.water.rgb;
-    ink = (u.water.rgb + far * floor(length(far) * 5. + .5) / max(length(far) * 5., .01)) * mix(.7, 1., clamp(edge, 0., 1.));
+    if (u.ink.w > .5 && u.ink.w < 1.5) {
+      ink = u.water.rgb + far * floor(length(far) * 5. + .5) / max(length(far) * 5., .01);
+    } else {
+      ink = mix(back, ink, max(floor(l * 5. + .5) / 5., .3));
+    }
+    ink *= mix(.7, 1., clamp(edge, 0., 1.));
     ink *= 1. - top * .25 * (d.x + d.y) / (stud * 1.42);
     ink *= 1. - .25 * clamp(stud + 2. - r, 0., 1.) * (1. - top) * step(0., d.x + d.y);
     cover = 1.;
@@ -154,11 +157,12 @@ fn sig(c: vec3f) -> f32 {
   var c = mix(back, ink, cover);
   c += ink * l * u.tone.z * .3;
   c *= 1. - u.fx.x * .5 * (.5 + .5 * sin(pos.y * 3.14159265));
-  c *= 1. - dot(q, q) * u.fx.y * 1.6;
+  c *= 1. - dot(q, q) * u.fx.y * mix(1.6, .5, u.water.w);
   // Film: grain, the lamp wavering, a scratch now and then.
   let tick = floor(u.fx.w * 12.);
   c += (hash(pos.xy + fract(u.fx.w) * 61.7) - .5) * u.fx2.y;
   c *= 1. - u.fx2.z * .1 * hash(vec2f(tick, 3.));
   c += u.fx2.z * .12 * step(.9992, hash(vec2f(floor(pos.x / 3.), tick)));
-  return vec4f(c, 1.);
+  // All of it over the animals alone: where there is none, the plain paper.
+  return vec4f(mix(back, c, step(.02, l)), 1.);
 }

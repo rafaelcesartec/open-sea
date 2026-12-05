@@ -251,18 +251,20 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
     for (let i = 0; i < 12; i += 1) w[8 + i] = ends[6 + i]! + (ends[ENDS + 6 + i]! - ends[6 + i]!) * k
     w[30] = ends[18]! + (ends[ENDS + 18]! - ends[18]!) * k
     caustic = ends[19]! + (ends[ENDS + 19]! - ends[19]!) * k
-    // The look's: the water it measures against, and its ink and paper, changing places as far as the theme is light.
+    // The look's: the water it measures against, and its ink and paper. A paper of the look's own is the night's:
+    // as far as the theme is light it is the water's, and look.wgsl draws the ink dark on it. One ink goes as dark
+    // as its night paper was.
     const L = gfx.look
     const flip = LK[6]! * k
     for (let i = 0; i < 3; i += 1) {
-      const paper = LK[7]! > 0 ? waterRGB[i]! * (0.5 + 0.5 * k) : LK[3 + i]!
-      L[8 + i] = LK[i]! + (paper - LK[i]!) * flip
-      L[12 + i] = paper + (LK[i]! - paper) * flip
+      const own = LK[3 + i]!
+      L[8 + i] = LK[i]! + (own - LK[i]!) * flip
+      L[12 + i] = LK[7]! > 0 ? waterRGB[i]! * (0.5 + 0.5 * k) : own + (waterRGB[i]! - own) * k
       L[32 + i] = waterRGB[i]!
     }
     L[35] = k
-    // No glow on a light sea's own paper: it would wash the ink out.
-    L[42] = LK[8]! * (LK[7]! > 0 ? 1 - k : 1)
+    // No glow on light paper: it would wash the ink out.
+    L[42] = LK[8]! * (1 - k)
   }
 
   // The view, as index.ts's `view()`: from where, at what scale.

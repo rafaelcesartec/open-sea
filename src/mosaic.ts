@@ -22,9 +22,9 @@ export const DEEP_DARK = OCEAN_NIGHT
 export const DEEP_LIGHT = OCEAN_DAY
 /** The sea in black and white (the page's Sea switch off): the water and the deep it fades into, as before the blue. */
 export const MONO_NIGHT = '#191919'
-export const MONO_DAY = '#dde6e9'
-export const MONO_DEEP_DARK = '#171d24'
-export const MONO_DEEP_LIGHT = '#c9d8de'
+export const MONO_DAY = '#e6e6e6'
+export const MONO_DEEP_DARK = '#1c1c1c'
+export const MONO_DEEP_LIGHT = '#d5d5d5'
 /** The mosaic: the deepest only tinted toward it a little, and their tiles this much see-through instead. */
 export const TINT = 0.3
 export const CLEAR = 0.85

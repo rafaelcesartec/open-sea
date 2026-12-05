@@ -6,7 +6,7 @@
 
 **See it live:** https://rafaelcesardev.github.io/open-water/ (canvas) · https://opensea.rafaelcesar.com (WebGPU, Chrome or Edge) · **Claude theme:** [install](#claude-theme)
 
-A blue ocean seen from above, live, and the animals that pass through it, each at its real size: sharks (great white, hammerhead, tiger, blacktip and whale shark), blue whale, humpback, orca, dolphin, green turtle, manta, giant squid, a school of bigeye jacks. Drawn as a mosaic of lettered tiles, or as smooth outlines.
+An ocean seen from above, in black and white, live, and the animals that pass through it, each at its real size: sharks (great white, hammerhead, tiger, blacktip and whale shark), blue whale, humpback, orca, dolphin, green turtle, manta, giant squid, a school of bigeye jacks. Drawn as a mosaic of lettered tiles, or as smooth outlines.
 
 - **Live:** nothing is recorded. Each animal decides on the spot, with real randomness, so no minute repeats.
 - **Only what is on screen exists:** at most 4 animals at a time (the school counts as one). Each comes in from a random edge, at a random point, stays a while and leaves; once it is fully off screen it stops existing, and soon another one comes in. The new one is never of the species that just left, nor of one already on screen.
@@ -33,8 +33,8 @@ A panel docked on the left; on a narrow screen (a phone), a drawer along the bot
 - **Animals:** the open sea, where animals come and go, or, with **Watch one animal** on, one alone.
   - **Open sea:** choose how many may appear at once (− 1 to 8 +) and which species may come in, in grouped buttons (Sharks, Mammals, Others), with a green dot on the ones on screen now. Turning a species off, or lowering the number, makes the ones left over swim away, never vanishing all at once.
   - **Watch:** one animal alone, to look at its shape and movement. It keeps swimming, turning and speeding up as always, but the camera follows it and keeps it in the middle of the water the panel leaves free. Specks in the water stream past it and show how it moves. The cards show each one's real size, and the ‹ › arrows go to the next animal. Depth (Shallow, Mid, Deep) picks its level; on a change it rises or sinks there, slowly.
-- **Looks** (the WebGPU page only): each look as a sample of how it draws, and what to tune of the one chosen.
-- **Scene:** what is on or off is a switch, named for what it turns on: Mosaic (off, the smooth style), Grid (mosaic only), Mono (the sea black and white), Surface light. Then the mosaic's tile size, the distance, and the speed (0.5×, 1×, 2×).
+- **Looks:** how the sea is drawn, each choice a sample of itself: Smooth (the drawn animals), Mosaic (with its grid), and, on the WebGPU page, a shape and a colour chosen apart. The shape is what an animal is built of (glyphs, capital letters, waves, braille, dots, specks, dither, studs); the colour is its ink and paper, one tone or a gradient, and what plays over them. Any shape goes with any colour, and the water stays plain. Under them, what is the chosen one's to set: the mosaic's tile size, or a look's tuning and its cell.
+- **Scene:** Surface light (a switch), the distance, and the speed (0.5×, 1×, 2×).
 
 Shortcuts: `Space` pauses, `H` hides the panel, `←` `→` change the watched animal, `Esc` goes back to the open sea.
 
@@ -69,8 +69,8 @@ Options:
 - `species`: the species that may come in, by name (`'white'`, `'hammer'`, `'tiger'`, `'blacktip'`, `'blue'`, `'orca'`, `'dolphin'`, `'turtle'`, `'manta'`, `'squid'`, `'jacks'`, `'whaleshark'`, `'humpback'`). Default: all.
 - `speed`: how fast time runs. `1` is real time. Default `1`.
 - `surface`: `true` (default) turns the surface light on (caustics over the animals); `false` turns it off.
-- `colour`: `true` (default) paints the sea in the blue of the open ocean; `false` leaves it black and white, as before.
-- `grid`: mosaic only. `true` (default) shows the faint grid and the small dashes over the water; `false` leaves the water plain, with only the animals.
+- `colour`: `false` (default) leaves the sea black and white; `true` paints it in the blue of the open ocean. The panel does not ask.
+- `grid`: mosaic only. `true` (default) shows the faint grid and the small dashes over the water; `false` leaves the water plain, with only the animals. The panel does not ask.
 - `background`: the water's colour in the dark theme. Default `#0a2034` (the night ocean); the day ocean is `#2f86ad`.
 - `controls`: `true` shows the control panel. Default `false`, so a site that embeds it does not get a panel it did not ask for. `index.html` turns it on.
 
@@ -146,7 +146,7 @@ claude --plugin-dir theme           # a session with the theme from this folder;
 - `src/svg.ts`: a drawing context that writes SVG instead of painting, and joins several moments into one animated SVG.
 - `src/mosaic.ts`: the mosaic's tiles (the same as the page's) and the mosaic with no canvas.
 - `src/backdrop.ts`: the sea as the Claude app's background; `theme/` is the mod that uses it.
-- `src/gpu/`: the same sea on WebGPU, as one file (`npm run build:gpu`, into `dist/index.html`), with an Export button that writes it for another site, and fifteen looks over the smooth sea (glyphs, braille, dots, bricks, dither and more) to choose and tune before exporting. A port: a change to the simulation or the drawings is carried over as [src/gpu/README.md](src/gpu/README.md) says.
+- `src/gpu/`: the same sea on WebGPU, as one file (`npm run build:gpu`, into `dist/index.html`), with an Export button that writes it for another site, and looks over the smooth sea, each a shape (glyphs, braille, dots, studs, dither and more) in a colour (one tone or a gradient), to choose and tune before exporting. A port: a change to the simulation or the drawings is carried over as [src/gpu/README.md](src/gpu/README.md) says.
 
 Everything is TypeScript; the only JavaScript is what is built (`open-water.js` and `theme/hooks/backdrop.js`) and `theme/hooks/make-colors.js`, copied as it came from the Claude Code mod kit. It works the same with Node or Bun:
 

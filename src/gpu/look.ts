@@ -1,5 +1,6 @@
-// What a look is made of, and how the player hands one to look.wgsl. The looks themselves are in looks.ts, which
-// only the site has: a file it exports carries the one look chosen, in its settings, and not the list.
+// What a look is made of, and how the player hands one to look.wgsl. A look is two things chosen apart: a shape
+// (what a cell is drawn as) and a colour (its ink, its paper, and what plays over them). Both lists are in looks.ts,
+// which only the site has: a file it exports carries the one look chosen, in its settings, and not the lists.
 
 /** What a cell is drawn as, in look.wgsl's order. */
 export const MODES = ['glyphs', 'dots', 'braille', 'dither', 'studs', 'tiles', 'specks'] as const
@@ -7,8 +8,9 @@ export const MODES = ['glyphs', 'dots', 'braille', 'dither', 'studs', 'tiles', '
 export type Stops = [string, string, string, string]
 
 export type Look = {
-  name: string
-  label: string
+  /** The names of its two parts, in looks.ts. */
+  shape: string
+  colour: string
   mode: (typeof MODES)[number]
   /** Glyphs and tiles: the characters, in any order; a space is the empty cell. */
   glyphs: string
@@ -16,20 +18,19 @@ export type Look = {
   cell: [number, number]
   /** What colours the cells: one colour, the sea's own, or four stops from dark to bright. */
   ink: string | 'scene' | Stops
-  /** Stops only: they run down the screen, and tint the paper, instead of following the brightness. */
-  across?: boolean
-  /** Behind the ink: a colour, or the water's own, a little darker. */
+  /** Stops only: they run down the screen instead of following the brightness. */
+  across: boolean
+  /** Behind the ink: a colour, or the water's own, a little darker. A colour is the dark theme's: on the light one
+   * the paper is the water's, and the ink is drawn dark on it. */
   paper: string | 'water'
-  /** How much of the sea shows through the paper (0 to 1); with `across`, how much of the stops. */
+  /** How much of the sea shows through the paper (0 to 1). */
   under: number
-  /** One ink: ink and paper change places on the light sea. */
-  flip?: boolean
+  /** One ink: on the light sea it is as dark as the paper was. */
+  flip: boolean
   contrast: number
   /** Cells less bright than this are left empty (0 to 1). */
   cut: number
   glow: number
-  /** How full the water's own cells are (0: empty water). */
-  fill: number
   scanlines: number
   vignette: number
   shimmer: number
@@ -40,6 +41,12 @@ export type Look = {
   /** How far each row of cells slides to and fro, in cells. */
   drift: number
 }
+
+/** What of a look is its shape, and what its colour: every key of a look is in one or the other. */
+export const SHAPE_KEYS = ['shape', 'mode', 'glyphs', 'cell', 'contrast', 'cut', 'drift'] as const
+export const COLOUR_KEYS = ['colour', 'ink', 'across', 'paper', 'under', 'flip', 'glow', 'scanlines', 'vignette', 'shimmer', 'curve', 'grain', 'flicker'] as const
+export type Shape = Pick<Look, (typeof SHAPE_KEYS)[number]>
+export type Colour = Pick<Look, (typeof COLOUR_KEYS)[number]>
 
 const rgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255]
 
@@ -53,12 +60,12 @@ export function writeLook(L: Float32Array, K: Float32Array, look: Look, w: numbe
   const stops = Array.isArray(look.ink) ? look.ink : undefined
   const one = stops === undefined && look.ink !== 'scene'
   L.set([w, h, cw, ch, cols, rows, count, MODES.indexOf(look.mode)], 0)
-  L[11] = stops !== undefined ? (look.across === true ? 3 : 2) : one ? 0 : 1
+  L[11] = stops !== undefined ? (look.across ? 3 : 2) : one ? 0 : 1
   L[15] = look.under
   ;(stops ?? ['#000000', '#555555', '#aaaaaa', '#ffffff']).forEach((s, i) => L.set([...rgb(s), 1], 16 + i * 4))
   L.set([look.scanlines, look.vignette, look.shimmer], 36)
-  L.set([look.contrast, look.cut, 0, look.fill, look.curve, look.grain, look.flicker, look.drift], 40)
-  K.set([...(one ? rgb(look.ink as string) : [1, 1, 1]), ...(look.paper === 'water' ? [0, 0, 0] : rgb(look.paper)), look.flip === true ? 1 : 0, look.paper === 'water' ? 1 : 0, look.glow])
+  L.set([look.contrast, look.cut, 0, 0, look.curve, look.grain, look.flicker, look.drift], 40)
+  K.set([...(one ? rgb(look.ink as string) : [1, 1, 1]), ...(look.paper === 'water' ? [0, 0, 0] : rgb(look.paper)), look.flip ? 1 : 0, look.paper === 'water' ? 1 : 0, look.glow])
 }
 
 /** The look's glyphs, each `cw` by `ch` pixels, side by side from the emptiest to the fullest, white on black. */

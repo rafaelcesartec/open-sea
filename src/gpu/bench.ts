@@ -3,7 +3,7 @@
 // out again twice, drifting across the sea. Each frame's GPU time comes from timestamps (gfx.ts), its CPU time from
 // the clock round the frame's own work, and the time between frames from requestAnimationFrame.
 
-import { LOOKS } from './looks.ts'
+import { look as lookOf } from './looks.ts'
 import type { App } from './player.ts'
 import type { Rand } from './sea.ts'
 
@@ -48,8 +48,8 @@ export async function bench(app: App, which: string, SECONDS = 60): Promise<void
   // Shown whole in the window, drawn at its full size.
   canvas.style.cssText = 'position:absolute;inset:0;margin:auto;max-width:100%;max-height:100%;aspect-ratio:16/9;width:100%;height:auto;display:block'
   settings.atOnce = 8
-  // A look's name (looks.ts) times that look, over the smooth sea.
-  const look = LOOKS.find(l => l.name === which)
+  // A shape's name (looks.ts) times that shape, in the sea's own colours, over the smooth sea.
+  const look = lookOf(which, 'sea')
   const styles = which === 'mosaic' || which === 'smooth' || look !== undefined ? [which] : ['mosaic', 'smooth']
   const out: Record<string, unknown> = { size: [W, H], seconds: SECONDS, timestamps: gfx.timed, adapter: await adapterInfo(gfx.device), warmupMs: app.warmed() }
   for (const style of styles) {

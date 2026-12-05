@@ -32,7 +32,7 @@ export type Options = {
   speed?: number
   /** Light from the surface: caustics rippling over the animals, the shallower the brighter. Default true. */
   surface?: boolean
-  /** The sea's colour: the blue of the open ocean by day and night, or black and white as before. Default true. */
+  /** The sea's colour: black and white, or (true) the blue of the open ocean by day and night. Default false. */
   colour?: boolean
   /** Mosaic only: the faint grid and the loose dashes over the water. false leaves the water plain, the animals
    * alone on it. Default true. */
@@ -122,7 +122,7 @@ export function mountOpenWater(host: HTMLElement, options: Options = {}): () => 
     observe: null,
     level: 1,
     surface: options.surface ?? true,
-    colour: options.colour ?? true,
+    colour: options.colour ?? false,
     grid: options.grid ?? true,
   }
   if (options.controls === true) {
@@ -141,8 +141,9 @@ export function mountOpenWater(host: HTMLElement, options: Options = {}): () => 
     settings.atOnce = number(settings.atOnce, 1, 8, 4)
     settings.speed = [0.5, 1, 2].includes(settings.speed) ? settings.speed : 1
     settings.surface = settings.surface !== false
-    settings.colour = settings.colour !== false
-    settings.grid = settings.grid !== false
+    // Neither is asked in the panel any more: as the page was mounted, whatever was kept.
+    settings.colour = options.colour ?? false
+    settings.grid = options.grid ?? true
     settings.level = [1, 2, 3].includes(settings.level) ? settings.level : 1
     settings.species = Array.isArray(settings.species) ? KINDS.map(k => k.name).filter(n => settings.species.includes(n)) : KINDS.map(k => k.name)
     // Watching one animal is for now, not for next time.

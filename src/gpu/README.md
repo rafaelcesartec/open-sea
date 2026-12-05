@@ -1,7 +1,9 @@
 # Open Sea on WebGPU
 
 The page `dist/index.html`: the sea drawn by the GPU, as one file, with the panel and the **Export** button, which
-writes `open-water.html` (the player alone, the settings fixed) for anyone to put on their own site. It is a **port**
+writes `open-water.html` (the player alone, the settings fixed) for anyone to put on their own site. The file is
+light or dark as the visitor's browser prefers; a site with a theme of its own ends the address with `#light` or
+`#dark`, and changes it as its theme changes (`play.ts`). The page is a **port**
 of the canvas version: its own simulation and drawings, made so a frame allocates nothing. So a change to the canvas
 version does not reach it by itself. This file says how to carry one over.
 
@@ -89,13 +91,21 @@ the Claude theme do not.
 
 - `gfx.ts` draws the smooth sea into a texture instead of the screen, then `look.wgsl` runs twice: each cell's colour
   into a small target (`fsCells`), then the screen (`fsLook`). A cell is as full as its colour is far from the
-  water's, so a look reads the same on the dark sea and the light one.
-- `look.ts`: what a look is made of (`Look`), and how the player hands one to the shader. `looks.ts`: the list the
-  site offers. The player does not have the list: `settings.look` is the whole look, and Export writes the one
-  chosen, as tuned in the panel, into the file.
-- **A new look** of an existing kind of cell is a line in `looks.ts`. A new kind of cell is a name in `MODES`
-  (`look.ts`) and its branch in `fsLook`, in the same order. `node --test src/gpu/` checks every look in the list;
-  then look at it on the page in both themes, and time it: `node scripts/bench.mjs <its name> 20`.
+  water's, so a look reads on the dark sea and the light one.
+- A look draws the animals alone: the water is its plain paper, with no marks of its own, and what plays over the
+  picture (scanlines, grain, the vignette) plays only where an animal is.
+- Every look has both themes. A paper of the look's own is the dark theme's: on the light one the paper is the
+  water's and the ink is drawn dark on it, with no glow (`tint` in `player.ts`, `u.water.w` in `look.wgsl`).
+- A look is a **shape** and a **colour** chosen apart (`look.ts`: `SHAPE_KEYS`, `COLOUR_KEYS`). The shape is what
+  a cell is drawn as and how big; the colour is the ink, the paper and what plays over them (glow, scanlines, grain,
+  the glass). `looks.ts` has the two lists the site offers, and any shape goes with any colour. The player has
+  neither list: `settings.look` is the whole look, and Export writes the one chosen, as tuned in the panel, into the
+  file.
+- **A new shape** of an existing kind of cell, or **a new colour**, is a line in `looks.ts`, with every key of its
+  part (a missing one would keep the last look's). A new kind of cell is a name in `MODES` (`look.ts`) and its
+  branch in `fsLook`, in the same order; it draws in whatever `ink` it is given. `node --test src/gpu/` checks every
+  shape with every colour; then look at it on the page in both themes, with one ink, the sea's own, stops and stops
+  down the screen, and time it: `node scripts/bench.mjs <the shape's name> 20`.
 
 ## Files
 

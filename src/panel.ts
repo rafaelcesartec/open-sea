@@ -4,12 +4,13 @@
 // mountOpenWater applies them.
 //
 // A head always in reach (what is on screen, pause, light or dark, hide), then tabs: the animals (the open sea, where
-// they come and go, or one watched alone), the looks (the WebGPU sea only), and the scene (how it is drawn, how far
-// off, how fast). What is either on or off is a switch, named for what it turns on; what has three choices, a row of
-// three. At the foot, Export, where there is one.
+// they come and go, or one watched alone), the looks (how the sea is drawn: smooth, as a mosaic, or, in the WebGPU
+// sea, in a shape and a colour chosen apart, each with what is its own to set), and the scene (the light, how far off, how fast). What
+// is either on or off is a switch, named for what it turns on; what has three choices, a row of three. At the foot,
+// Export, where there is one.
 // Keys: space pauses, H hides the panel, the arrows step through the animals while watching, Esc back to the sea.
 
-import type { Look } from './gpu/look.ts'
+import type { Colour, Look, Shape } from './gpu/look.ts'
 import { MONO_DAY, MONO_NIGHT, OCEAN_DAY, OCEAN_NIGHT } from './mosaic.ts'
 import { KINDS, type Kind } from './sim.ts'
 
@@ -101,18 +102,18 @@ const CSS = `
 [hidden] { display: none !important; }
 /* The whole host, to measure it by: the panel is a dock or a sheet as the host is wide or narrow, not the window. */
 .wrap {
-  --surface: rgba(9, 24, 36, 0.84);
-  --solid: #0b1b28;
+  --surface: rgba(24, 24, 25, 0.84);
+  --solid: #1c1c1d;
   --line: rgba(255, 255, 255, 0.09);
-  --text: #e8f1f4;
-  --muted: rgba(232, 241, 244, 0.66);
-  --faint: rgba(232, 241, 244, 0.4);
+  --text: #f1f1f1;
+  --muted: rgba(241, 241, 241, 0.64);
+  --faint: rgba(241, 241, 241, 0.4);
   --track: rgba(255, 255, 255, 0.14);
   --raise: rgba(255, 255, 255, 0.06);
   --raise-hover: rgba(255, 255, 255, 0.11);
   --raise-on: rgba(255, 255, 255, 0.16);
-  --accent: #7fd6e6;
-  --accent-ink: #062430;
+  --accent: #f1f1f1;
+  --accent-ink: #161616;
   --live: #7ee0a1;
   --shadow: 0 16px 44px rgba(0, 0, 0, 0.42);
   color-scheme: dark;
@@ -124,20 +125,20 @@ const CSS = `
   -webkit-tap-highlight-color: transparent;
 }
 .wrap.light {
-  --surface: rgba(246, 250, 251, 0.86);
-  --solid: #f1f6f8;
-  --line: rgba(12, 40, 56, 0.11);
-  --text: #0e2330;
-  --muted: rgba(14, 35, 48, 0.68);
-  --faint: rgba(14, 35, 48, 0.42);
-  --track: rgba(12, 40, 56, 0.16);
-  --raise: rgba(12, 40, 56, 0.055);
-  --raise-hover: rgba(12, 40, 56, 0.1);
-  --raise-on: rgba(12, 40, 56, 0.15);
-  --accent: #0f7391;
+  --surface: rgba(250, 250, 250, 0.86);
+  --solid: #f5f5f5;
+  --line: rgba(0, 0, 0, 0.11);
+  --text: #161616;
+  --muted: rgba(22, 22, 22, 0.66);
+  --faint: rgba(22, 22, 22, 0.42);
+  --track: rgba(0, 0, 0, 0.16);
+  --raise: rgba(0, 0, 0, 0.055);
+  --raise-hover: rgba(0, 0, 0, 0.1);
+  --raise-on: rgba(0, 0, 0, 0.15);
+  --accent: #161616;
   --accent-ink: #ffffff;
   --live: #1f8f56;
-  --shadow: 0 16px 44px rgba(20, 50, 70, 0.22);
+  --shadow: 0 16px 44px rgba(0, 0, 0, 0.2);
   color-scheme: light;
 }
 
@@ -230,7 +231,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: 0.01em; }
 .who span { color: var(--muted); font-size: 12px; }
 
 /* A look, shown as it draws: its own paper, its ink, and marks of the kind it makes. */
-.looks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.looks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; margin-top: 10px; }
 .swatch { min-width: 0; padding: 4px 4px 5px; border-radius: 11px; border: 1px solid transparent; background: var(--raise); color: var(--muted); font-size: 12px; text-align: center; transition: background 0.15s, color 0.15s, border-color 0.15s; }
 .swatch:hover { background: var(--raise-hover); color: var(--text); }
 .swatch[aria-pressed="true"] { border-color: var(--accent); background: var(--raise-on); color: var(--text); font-weight: 600; }
@@ -240,11 +241,21 @@ h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: 0.01em; }
   position: absolute; inset: 0; display: grid; place-items: center; background: var(--ink); color: transparent;
   -webkit-background-clip: text; background-clip: text; white-space: nowrap; font: normal 700 11px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-.light .flip .sample { background: var(--ink); }
+/* On the light sea a look's own paper is the water's, its ink dark on it: one ink as dark as its paper was. */
+.light .day .sample, .light .flip .sample { background: var(--sea); }
+.light .day .sample i { filter: brightness(0.55) saturate(1.5); }
 .light .flip .sample i { background-color: var(--paper); }
-.sample.tiles i { letter-spacing: 3px; padding-left: 3px; }
+.sample.tiles i { letter-spacing: 2px; padding-left: 2px; }
+/* A colour: a band of its ink on its paper. */
+.head + .looks { margin-top: 0; }
+#pane-looks .head { margin: 10px 0 6px; }
+#pane-looks .sample { height: 34px; }
+.tones .swatch { font-size: 11px; padding: 3px 3px 4px; }
+#pane-looks .tones .sample { height: 22px; }
+.tones .swatch .sample.band i { inset: 6px 7px; border-radius: 3px; }
 .sample:not(.glyphs):not(.tiles) i { inset: 7px 9px; -webkit-background-clip: border-box; background-clip: border-box; }
 .sample.none i { -webkit-mask: radial-gradient(ellipse 40% 34% at 50% 50%, #000 92%, transparent); mask: radial-gradient(ellipse 40% 34% at 50% 50%, #000 92%, transparent); }
+.sample.mosaic i { -webkit-mask: linear-gradient(90deg, #000 5px, transparent 0) 0 0 / 6px 100%, linear-gradient(#000 5px, transparent 0) 0 0 / 100% 6px; mask: linear-gradient(90deg, #000 5px, transparent 0) 0 0 / 6px 100%, linear-gradient(#000 5px, transparent 0) 0 0 / 100% 6px; -webkit-mask-composite: source-in; mask-composite: intersect; }
 .sample.dots i { -webkit-mask: radial-gradient(circle, #000 0 36%, transparent 41%) 0 0 / 8px 8px; mask: radial-gradient(circle, #000 0 36%, transparent 41%) 0 0 / 8px 8px; }
 .sample.braille i { -webkit-mask: radial-gradient(circle, #000 0 30%, transparent 38%) 0 0 / 4px 5px; mask: radial-gradient(circle, #000 0 30%, transparent 38%) 0 0 / 4px 5px; }
 .sample.dither i { -webkit-mask: conic-gradient(#000 25%, transparent 0 50%, #000 0 75%, transparent 0) 0 0 / 4px 4px; mask: conic-gradient(#000 25%, transparent 0 50%, #000 0 75%, transparent 0) 0 0 / 4px 4px; }
@@ -314,19 +325,27 @@ kbd { font: inherit; font-weight: 600; margin-right: 3px; padding: 1px 4px; bord
   .looks { display: flex; overflow-x: auto; margin: 10px -16px 0; padding: 0 16px 4px; scroll-snap-type: x proximity; scrollbar-width: none; }
   .looks::-webkit-scrollbar { display: none; }
   .swatch { flex: 0 0 88px; scroll-snap-align: center; }
+  .tones .swatch { flex-basis: 68px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 `
 
-/** A look as a button showing how it draws: its paper, its ink, and a few of its marks. */
-function swatch(look: Look): string {
-  const ink = Array.isArray(look.ink) ? `linear-gradient(${look.across === true ? 180 : 90}deg, ${look.ink.join(', ')})` : look.ink !== 'scene' ? look.ink : look.paper === 'water' ? 'var(--sea-ink)' : '#a9c6d6'
-  const paper = look.paper === 'water' ? 'var(--sea)' : look.paper
+const title = (name: string): string => name[0]!.toUpperCase() + name.slice(1)
+
+/** A shape as a button showing how it draws, in the sea's own colours: a few of its marks. */
+function shapeSwatch(shape: Shape): string {
   // A few of its glyphs, from the emptiest to the fullest as the list has them; a short list, round again.
-  const chars = [...new Set(look.glyphs.replace(/ /g, ''))]
-  const n = look.mode === 'tiles' ? 5 : 7
-  const marks = look.mode !== 'glyphs' && look.mode !== 'tiles' ? '' : Array.from({ length: n }, (_, i) => chars[chars.length > n ? Math.round((i * (chars.length - 1)) / (n - 1)) : i % chars.length]!).join('')
-  return `<button type="button" class="swatch${look.flip === true ? ' flip' : ''}" data-look="${look.name}" style="--ink:${ink};--paper:${paper}"><span class="sample ${look.mode}" aria-hidden="true"><i>${esc(marks)}</i></span><span class="name">${look.label}</span></button>`
+  const chars = [...new Set(shape.glyphs.replace(/ /g, ''))]
+  const n = shape.mode === 'tiles' ? 5 : 7
+  const marks = shape.mode !== 'glyphs' && shape.mode !== 'tiles' ? '' : Array.from({ length: n }, (_, i) => chars[chars.length > n ? Math.round((i * (chars.length - 1)) / (n - 1)) : i % chars.length]!).join('')
+  return `<button type="button" class="swatch" data-shape="${shape.shape}" style="--ink:var(--sea-ink);--paper:var(--sea)"><span class="sample ${shape.mode}" aria-hidden="true"><i>${esc(marks)}</i></span><span class="name">${title(shape.shape)}</span></button>`
+}
+
+/** A colour as a button: a band of its ink on its paper. */
+function colourSwatch(colour: Colour): string {
+  const ink = Array.isArray(colour.ink) ? `linear-gradient(90deg, ${colour.ink.join(', ')})` : colour.ink !== 'scene' ? colour.ink : 'var(--sea-ink)'
+  const paper = colour.paper === 'water' ? 'var(--sea)' : colour.paper
+  return `<button type="button" class="swatch${colour.flip ? ' flip' : colour.paper === 'water' ? '' : ' day'}" data-colour="${colour.colour}" style="--ink:${ink};--paper:${paper}"><span class="sample band" aria-hidden="true"><i></i></span><span class="name">${title(colour.colour)}</span></button>`
 }
 
 /**
@@ -342,8 +361,8 @@ export function mountPanel(
   inView: () => Name[],
   /** Given, an Export button: it makes a file of the sea as set, and says what it made. */
   exportFile?: () => Promise<string>,
-  /** Given (the WebGPU sea), a choice among these looks, and what to tune of the one chosen. */
-  looks?: Look[],
+  /** Given (the WebGPU sea), a choice of a shape and of a colour, and what to tune of the look they make. */
+  looks?: { shapes: Shape[]; colours: Colour[] },
 ): { remove: () => void; covered: () => number; under: () => number } {
   const root = document.createElement('div')
   host.appendChild(root)
@@ -356,7 +375,10 @@ export function mountPanel(
   const slider = (id: string, attr: string, label: string, min: number, max: number, step: number): string =>
     `<div class="field"><div class="row"><label for="${id}">${label}</label><output for="${id}"></output></div><input id="${id}" ${attr} type="range" min="${min}" max="${max}" step="${step}"></div>`
   // Folded away at first on a narrow host, where it would cover half the sea: built folded, not seen folding.
-  const tabs: [Tab, string][] = [['animals', 'Animals'], ...(looks === undefined ? [] : ([['looks', 'Looks']] as [Tab, string][])), ['scene', 'Scene']]
+  const tabs: [Tab, string][] = [['animals', 'Animals'], ['looks', 'Looks'], ['scene', 'Scene']]
+  // How the sea is drawn without a look, offered among them: the drawn animals themselves, or the mosaic.
+  const plain = (style: Settings['style'], label: string): string =>
+    `<button type="button" class="swatch" data-plain="${style}" style="--ink:var(--sea-ink);--paper:var(--sea)"><span class="sample ${style === 'mosaic' ? 'mosaic' : 'none'}" aria-hidden="true"><i></i></span><span class="name">${label}</span></button>`
 
   shadow.innerHTML = `<style>${CSS}</style>
   <div class="wrap${host.clientWidth < NARROW ? ' closed' : ''}">
@@ -389,22 +411,14 @@ export function mountPanel(
           </div>
         </div>
 
-        ${
-          looks === undefined
-            ? ''
-            : `<div class="pane" id="pane-looks" role="tabpanel" aria-labelledby="tab-looks">
-          <div class="looks"><button type="button" class="swatch" data-look="" style="--ink:var(--sea-ink);--paper:var(--sea)"><span class="sample none" aria-hidden="true"><i></i></span><span class="name">None</span></button>${looks.map(swatch).join('')}</div>
-          <div class="tune" data-row="tune">${TUNE.map(([key, label, max]) => slider(`tune-${key}`, `data-tune="${key}"`, label, 0, max, 0.01)).join('')}${slider('look-cell', 'data-set="cell"', 'Cell size', 6, 20, 1)}</div>
-        </div>`
-        }
+        <div class="pane" id="pane-looks" role="tabpanel" aria-labelledby="tab-looks">
+          ${looks === undefined ? '' : '<div class="head">Shape</div>'}
+          <div class="looks">${plain('smooth', 'Smooth')}${plain('mosaic', 'Mosaic')}${(looks?.shapes ?? []).map(shapeSwatch).join('')}</div>
+          <div data-row="colour"><div class="head">Colour</div><div class="looks tones">${(looks?.colours ?? []).map(colourSwatch).join('')}</div></div>
+          <div class="tune">${TUNE.map(([key, label, max]) => `<div data-row="tune">${slider(`tune-${key}`, `data-tune="${key}"`, label, 0, max, 0.01)}</div>`).join('')}<div data-row="cell">${slider('cell', 'data-set="cell"', 'Cell size', 6, 20, 1)}</div></div>
+        </div>
 
         <div class="pane sep" id="pane-scene" role="tabpanel" aria-labelledby="tab-scene">
-          <div data-row="mosaic">
-            ${toggle('mosaic', 'Mosaic', 'Tiles, not smooth shapes')}
-            <div data-row="tiles">${slider('cell', 'data-set="cell"', 'Tile size', 6, 20, 1)}</div>
-          </div>
-          ${toggle('grid', 'Grid', 'Faint lines over the water')}
-          ${toggle('mono', 'Mono', 'Black and white, not blue')}
           ${toggle('surface', 'Surface light', 'Ripples of light from above')}
           <div>${slider('zoomOut', 'data-set="zoomOut"', 'Distance', 0.6, 3, 0.1)}</div>
           <div class="row"><span>Speed</span>${seg('speed', 'Speed', [['0.5', '0.5×'], ['1', '1×'], ['2', '2×']])}</div>
@@ -463,10 +477,11 @@ export function mountPanel(
     for (const b of $$<HTMLButtonElement>('[data-tab]')) b.setAttribute('aria-selected', String(b.dataset.tab === tab))
     for (const [t] of tabs) $<HTMLDivElement>(`#pane-${t}`).hidden = t !== tab
     $<HTMLDivElement>('.body').scrollTop = 0
-    // In the sheet the looks are one row: the one chosen, in the middle of it.
-    const row = shadow.querySelector<HTMLDivElement>('.looks')
-    const on = row?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
-    if (tab === 'looks' && row != null && on != null && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2
+    // In the sheet the shapes are one row and the colours another: the one chosen, in the middle of each.
+    for (const row of $$<HTMLDivElement>('.looks')) {
+      const on = row.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+      if (tab === 'looks' && on != null && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2
+    }
   }
 
   function status(): void {
@@ -511,8 +526,7 @@ export function mountPanel(
     const watching = settings.observe !== null
     const look = settings.look ?? null
     const mosaic = look === null && settings.style === 'mosaic'
-    // Each switch is on when what it is named for is: Mono is the sea without its colour.
-    const on: Record<string, boolean> = { watch: watching, mosaic, grid: settings.grid, mono: !settings.colour, surface: settings.surface }
+    const on: Record<string, boolean> = { watch: watching, surface: settings.surface }
     for (const b of $$<HTMLButtonElement>('[data-switch]')) b.setAttribute('aria-checked', String(on[b.dataset.switch!]))
     $<HTMLDivElement>('#page-sea').hidden = watching
     $<HTMLDivElement>('#page-watch').hidden = !watching
@@ -528,15 +542,19 @@ export function mountPanel(
       $<HTMLElement>('[data-who-size]').textContent = sizeOf(settings.observe)
     }
     range($<HTMLInputElement>('#zoomOut'), settings.zoomOut, `${settings.zoomOut.toFixed(1)}×`)
-    for (const input of $$<HTMLInputElement>('[data-set="cell"]')) range(input, settings.cell, String(settings.cell))
-    // A look is drawn over the smooth sea, in cells of its own: neither the mosaic nor its grid is asked, and the
-    // cell is set with the look.
-    for (const b of $$<HTMLButtonElement>('[data-look]')) b.setAttribute('aria-pressed', String(b.dataset.look === (look?.name ?? '')))
+    // One is chosen: a shape, drawn over the smooth sea in cells of its own and in the colour chosen beside it, or
+    // the sea without one, smooth or as a mosaic. Under them, what is that one's to set: a look's tuning and its
+    // cell, the mosaic's tile, nothing of the smooth sea.
+    for (const b of $$<HTMLButtonElement>('[data-shape]')) b.setAttribute('aria-pressed', String(b.dataset.shape === look?.shape))
+    for (const b of $$<HTMLButtonElement>('[data-colour]')) b.setAttribute('aria-pressed', String(b.dataset.colour === look?.colour))
+    $<HTMLDivElement>('[data-row="colour"]').hidden = look === null
+    for (const b of $$<HTMLButtonElement>('[data-plain]')) b.setAttribute('aria-pressed', String(look === null && b.dataset.plain === settings.style))
     for (const row of $$<HTMLDivElement>('[data-row="tune"]')) row.hidden = look === null
     if (look !== null) for (const input of $$<HTMLInputElement>('[data-tune]')) range(input, look[input.dataset.tune as keyof Look] as number, percent(look[input.dataset.tune as keyof Look] as number))
-    $<HTMLDivElement>('[data-row="mosaic"]').hidden = look !== null
-    $<HTMLDivElement>('[data-row="tiles"]').hidden = !mosaic
-    $<HTMLButtonElement>('[data-switch="grid"]').hidden = !mosaic
+    const cell = $<HTMLInputElement>('#cell')
+    range(cell, settings.cell, String(settings.cell))
+    ;(cell.previousElementSibling!.firstElementChild as HTMLLabelElement).textContent = mosaic ? 'Tile size' : 'Cell size'
+    $<HTMLDivElement>('[data-row="cell"]').hidden = look === null && !mosaic
     status()
   }
 
@@ -546,9 +564,6 @@ export function mountPanel(
     const d = b.dataset
     if (d.tab !== undefined) show(d.tab as Tab)
     else if (d.switch === 'watch') watch(settings.observe === null ? last : null)
-    else if (d.switch === 'mosaic') set({ style: settings.style === 'mosaic' ? 'smooth' : 'mosaic' })
-    else if (d.switch === 'grid') set({ grid: !settings.grid })
-    else if (d.switch === 'mono') set({ colour: !settings.colour })
     else if (d.switch === 'surface') set({ surface: !settings.surface })
     else if (d.kind !== undefined) {
       const kind = d.kind as Name
@@ -558,7 +573,11 @@ export function mountPanel(
     else if (d.speed !== undefined) set({ speed: Number(d.speed) })
     else if (b.hasAttribute('data-theme-toggle')) set({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
     // A copy: tuning it leaves the list's own as it was.
-    else if (d.look !== undefined) set({ look: d.look === '' ? null : { ...looks!.find(l => l.name === d.look)! } })
+    // A shape keeps the colour chosen, and a colour the shape: each is its own keys of the look. The first shape
+    // after the sea without one comes in the first colour.
+    else if (d.shape !== undefined) set({ look: { ...looks!.colours[0]!, ...settings.look, ...looks!.shapes.find(x => x.shape === d.shape)! } })
+    else if (d.colour !== undefined && settings.look != null) set({ look: { ...settings.look, ...looks!.colours.find(x => x.colour === d.colour)! } })
+    else if (d.plain !== undefined) set({ look: null, style: d.plain as Settings['style'] })
     else if (d.level !== undefined) set({ level: Number(d.level) as Settings['level'] })
     else if (b.hasAttribute('data-pause')) set({ paused: !settings.paused })
     else if (b.hasAttribute('data-less')) set({ atOnce: Math.max(1, settings.atOnce - 1) })
