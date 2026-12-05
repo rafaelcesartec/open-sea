@@ -2067,6 +2067,7 @@ var GROUPS = [
   ["Others", ["turtle", "manta", "squid", "jacks"]]
 ];
 var ORDER = GROUPS.flatMap(([, names]) => names);
+var TUNE = [["contrast", "Contrast", 2], ["glow", "Glow", 1], ["scanlines", "Scanlines", 1], ["grain", "Grain", 0.4]];
 var metres = (n) => `${n.toLocaleString("en", { maximumFractionDigits: 1 })} m`;
 var sizeOf2 = (name) => {
   const k = KINDS.find((x) => x.name === name);
@@ -2185,7 +2186,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: 0.01em; }
 .modes button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); text-shadow: none; }
 
 .page { padding: 4px 18px 14px; }
-.page[hidden] { display: none; }
+.page[hidden], [data-row][hidden] { display: none; }
 .shared { padding: 4px 18px 14px; border-top: 1px solid var(--track); }
 .section { margin: 12px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
 .pair { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -2206,6 +2207,9 @@ h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: 0.01em; }
 
 .group { margin: 10px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
 .chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.chips.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tune { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+.tune .label { margin-bottom: 4px; }
 .chip {
   min-width: 0; display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 11px; text-align: left;
   background: var(--chip); border: 1px solid transparent; color: var(--faint);
@@ -2256,7 +2260,7 @@ kbd { font: 600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 
 @media (hover: none) { footer { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 `;
-function mountPanel(host, settings, change, inView, exportFile) {
+function mountPanel(host, settings, change, inView, exportFile, looks) {
   const root = document.createElement("div");
   host.appendChild(root);
   const shadow = root.attachShadow({ mode: "open" });
@@ -2301,7 +2305,9 @@ function mountPanel(host, settings, change, inView, exportFile) {
 
       <div class="shared">
         <div class="section">View</div>
-        <div class="block pair"><span>Style</span>${seg("style", "Style", [["mosaic", "Mosaic"], ["smooth", "Smooth"]])}</div>
+        ${looks === void 0 ? "" : `<div class="block"><div class="label"><span>Look</span><span class="hint">over the smooth sea</span></div><div class="chips three"><button type="button" class="chip" data-look=""><span class="name">None</span></button>${looks.map((l) => `<button type="button" class="chip" data-look="${l.name}"><span class="name">${l.label}</span></button>`).join("")}</div></div>
+        <div class="tune" data-row="tune">${TUNE.map(([key, label, max]) => `<div class="block"><div class="label"><label for="tune-${key}">${label}</label></div><input id="tune-${key}" data-tune="${key}" type="range" min="0" max="${max}" step="0.01"></div>`).join("")}</div>`}
+        <div class="block pair" data-row="style"><span>Style</span>${seg("style", "Style", [["mosaic", "Mosaic"], ["smooth", "Smooth"]])}</div>
         <div class="block pair"><span>Surface</span>${seg("surface", "Surface", [["on", "Lit"], ["off", "Off"]])}</div>
         <div class="block pair"><span>Sea</span>${seg("colour", "Sea", [["on", "Blue"], ["off", "Mono"]])}</div>
         <div class="block">
@@ -2310,7 +2316,7 @@ function mountPanel(host, settings, change, inView, exportFile) {
           <div class="ends"><span>Near</span><span>Far</span></div>
         </div>
         <div class="block" data-row="cell">
-          <div class="label"><label for="cell">Mosaic tile</label><span class="hint" data-value="cell"></span></div>
+          <div class="label"><label for="cell" data-cell-label></label><span class="hint" data-value="cell"></span></div>
           <input id="cell" type="range" min="6" max="20" step="1">
           <div class="ends"><span>Fine</span><span>Coarse</span></div>
         </div>
@@ -2386,8 +2392,14 @@ function mountPanel(host, settings, change, inView, exportFile) {
     $('[data-value="zoomOut"]').textContent = `${settings.zoomOut.toFixed(1)}\xD7`;
     $("#cell").value = String(settings.cell);
     $('[data-value="cell"]').textContent = String(settings.cell);
-    $('[data-row="cell"]').hidden = settings.style !== "mosaic";
-    $('[data-row="grid"]').hidden = settings.style !== "mosaic";
+    const look = settings.look ?? null;
+    for (const b of $$("[data-look]")) b.setAttribute("aria-pressed", String(b.dataset.look === (look?.name ?? "")));
+    for (const row of $$('[data-row="tune"]')) row.hidden = look === null;
+    if (look !== null) for (const input of $$("[data-tune]")) input.value = String(look[input.dataset.tune]);
+    $('[data-row="style"]').hidden = look !== null;
+    $("[data-cell-label]").textContent = look === null ? "Mosaic tile" : "Cell";
+    $('[data-row="cell"]').hidden = look === null && settings.style !== "mosaic";
+    $('[data-row="grid"]').hidden = look !== null || settings.style !== "mosaic";
     status();
   }
   shadow.addEventListener("click", (e) => {
@@ -2403,6 +2415,7 @@ function mountPanel(host, settings, change, inView, exportFile) {
     else if (d.speed !== void 0) set({ speed: Number(d.speed) });
     else if (b.hasAttribute("data-theme-toggle")) set({ theme: settings.theme === "dark" ? "light" : "dark" });
     else if (d.style !== void 0) set({ style: d.style });
+    else if (d.look !== void 0) set({ look: d.look === "" ? null : { ...looks.find((l) => l.name === d.look) } });
     else if (d.level !== void 0) set({ level: Number(d.level) });
     else if (d.surface !== void 0) set({ surface: d.surface === "on" });
     else if (d.grid !== void 0) set({ grid: d.grid === "on" });
@@ -2422,6 +2435,7 @@ function mountPanel(host, settings, change, inView, exportFile) {
   shadow.addEventListener("input", (e) => {
     const input = e.target;
     if (input.id === "cell" || input.id === "zoomOut") set({ [input.id]: Number(input.value) });
+    else if (input.dataset.tune !== void 0 && settings.look != null) set({ look: { ...settings.look, [input.dataset.tune]: Number(input.value) } });
   });
   const keys = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;

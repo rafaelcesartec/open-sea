@@ -6,9 +6,13 @@
 // deep enough to blur are drawn into an atlas, smaller the more they blur, and blurred there (two passes); then the
 // sea in one MSAA pass: the water, each animal in order, deepest first, a blurred one laid from the atlas.
 //
+// A look (look.wgsl): the smooth sea goes into a texture instead of the screen, then two more passes: each cell's
+// colour into a small target, and the screen from both.
+//
 // Every descriptor and array a frame needs is made here once; a frame only fills them.
 
 import { BEAST, COVER, GRAD, GpuPen, OP_CLIP, OP_COVER, OP_FILL, OP_QUAD, OP_RESET, OP_SCISSOR, OP_STROKE, Ops } from './gpen.ts'
+import LOOK from './look.wgsl'
 import CODE from './sea.wgsl'
 
 export const ATLAS_W = 2048
@@ -36,6 +40,8 @@ export class Gfx {
   /** Seconds of sea, for the caustics; and whether the surface light is on. */
   clock = 0
   surface = true
+  /** The look's settings (see `Look` in look.wgsl), written by look.ts; its seconds are filled in here. */
+  readonly look = new Float32Array(48)
   /** GPU times: the start and end of each timed frame, in nanoseconds, read back by `times()`. */
   readonly timed: boolean
   frames = 0
@@ -47,8 +53,10 @@ export class Gfx {
   private ubuf: GPUBuffer
   private wbuf: GPUBuffer
   private tbuf: GPUBuffer
+  private lbuf: GPUBuffer
   private layout0: GPUBindGroupLayout
   private layout1: GPUBindGroupLayout
+  private layout2: GPUBindGroupLayout
   private main!: Set5
   private atlas!: Set5
   private low!: Set5
@@ -56,9 +64,12 @@ export class Gfx {
   private waterPipe!: GPURenderPipeline
   private blur!: GPURenderPipeline
   private mosaic!: GPURenderPipeline
+  private cellsPipe!: GPURenderPipeline
+  private lookPipe!: GPURenderPipeline
   private net: GPUTexture
   private linear: GPUSampler
   private nearest: GPUSampler
+  private clamped: GPUSampler
   // Targets, made by `resize`.
   private width = 0
   private height = 0
@@ -75,6 +86,14 @@ export class Gfx {
   private atlasStencil: GPUTexture
   private glyphTex?: GPUTexture
   private dashTex?: GPUTexture
+  // A look's: the sea as drawn, its cells, its glyphs. `sceneView` set: a look is on.
+  private sceneTex?: GPUTexture
+  private cellTex?: GPUTexture
+  private lookGlyphs?: GPUTexture
+  private sceneView?: GPUTextureView
+  private bgCells?: GPUBindGroup
+  private bgLook?: GPUBindGroup
+  private cellsPass?: GPURenderPassDescriptor
   private bgMain!: GPUBindGroup
   private bgMainNearest!: GPUBindGroup
   private bgBlurH!: GPUBindGroup
@@ -113,6 +132,7 @@ export class Gfx {
     this.ubuf = d.createBuffer({ size: 768, usage: 64 | 8 })
     this.wbuf = d.createBuffer({ size: this.water.byteLength, usage: 64 | 8 })
     this.tbuf = d.createBuffer({ size: 256 * 8, usage: S })
+    this.lbuf = d.createBuffer({ size: this.look.byteLength, usage: 64 | 8 })
 
     const F = 2
     const VF = 1 | F
@@ -138,6 +158,16 @@ export class Gfx {
         { binding: 5, visibility: F, buffer: { type: 'read-only-storage' } },
       ],
     })
+    this.layout2 = d.createBindGroupLayout({
+      entries: [
+        { binding: 0, visibility: F, buffer: { type: 'uniform' } },
+        { binding: 1, visibility: F, texture: {} },
+        { binding: 2, visibility: F, texture: {} },
+        { binding: 3, visibility: F, texture: {} },
+        { binding: 4, visibility: F, sampler: {} },
+      ],
+    })
+    this.clamped = d.createSampler({ magFilter: 'linear', minFilter: 'linear' })
     this.linear = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' })
     this.nearest = d.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'repeat', addressModeV: 'repeat' })
     this.net = this.netTexture()
@@ -246,6 +276,12 @@ export class Gfx {
     this.waterPipe = make([this.format], true, 'vsFull', 'fsWater', 'none', true, false, l1)
     this.blur = make(['rgba8unorm'], false, 'vsCover', 'fsBlur', null, true, false)
     this.mosaic = make([this.format], false, 'vsFull', 'fsMosaic', null, true, false, l1)
+    const look = d.createShaderModule({ code: LOOK })
+    const l2 = d.createPipelineLayout({ bindGroupLayouts: [this.layout2] })
+    const full = (format: GPUTextureFormat, entryPoint: string): GPURenderPipeline =>
+      d.createRenderPipeline({ layout: l2, vertex: { module: look, entryPoint: 'vsLook' }, fragment: { module: look, entryPoint, targets: [{ format }] }, primitive: { topology: 'triangle-list' } })
+    this.cellsPipe = full('rgba8unorm', 'fsCells')
+    this.lookPipe = full(this.format, 'fsLook')
   }
 
   private group(src: GPUTexture, netSampler: GPUSampler): GPUBindGroup {
@@ -266,12 +302,36 @@ export class Gfx {
 
   /**
    * New targets for a screen `width` by `height` and a mosaic of `cols` by `rows` tiles (`mosaic` false: smooth),
-   * and the mosaic's glyphs and dashes. Only on a change of size or of settings, never in a frame.
+   * and the mosaic's glyphs and dashes. With `look` (smooth only): its cells across and down, and its glyphs.
+   * Only on a change of size or of settings, never in a frame.
    */
-  resize(width: number, height: number, mosaic: boolean, cols: number, rows: number, glyphs: OffscreenCanvas | HTMLCanvasElement, dashes: Uint8Array, table: Float32Array): void {
+  resize(width: number, height: number, mosaic: boolean, cols: number, rows: number, glyphs: OffscreenCanvas | HTMLCanvasElement, dashes: Uint8Array, table: Float32Array, look?: { cols: number; rows: number; glyphs: HTMLCanvasElement }): void {
     const d = this.device
-    for (const t of [this.mainMS, this.mainStencil, this.lowMS, this.lowTex, this.deepMS, this.deepTex, this.lowStencil, this.glyphTex, this.dashTex]) t?.destroy()
-    this.mainMS = this.mainStencil = this.lowMS = this.lowTex = this.deepMS = this.deepTex = this.lowStencil = undefined
+    for (const t of [this.mainMS, this.mainStencil, this.lowMS, this.lowTex, this.deepMS, this.deepTex, this.lowStencil, this.glyphTex, this.dashTex, this.sceneTex, this.cellTex, this.lookGlyphs]) t?.destroy()
+    this.mainMS = this.mainStencil = this.lowMS = this.lowTex = this.deepMS = this.deepTex = this.lowStencil = this.sceneTex = this.cellTex = this.lookGlyphs = undefined
+    this.sceneView = undefined
+    if (look !== undefined) {
+      this.sceneTex = d.createTexture({ size: [width, height], format: this.format, usage: 16 | 4 })
+      this.cellTex = d.createTexture({ size: [look.cols, look.rows], format: 'rgba8unorm', usage: 16 | 4 })
+      this.lookGlyphs = d.createTexture({ size: [look.glyphs.width, look.glyphs.height], format: 'rgba8unorm', usage: 4 | 2 | 16 })
+      d.queue.copyExternalImageToTexture({ source: look.glyphs }, { texture: this.lookGlyphs }, [look.glyphs.width, look.glyphs.height])
+      this.sceneView = this.sceneTex.createView()
+      const group = (cells: GPUTextureView): GPUBindGroup =>
+        d.createBindGroup({
+          layout: this.layout2,
+          entries: [
+            { binding: 0, resource: { buffer: this.lbuf } },
+            { binding: 1, resource: this.sceneView! },
+            { binding: 2, resource: cells },
+            { binding: 3, resource: this.lookGlyphs!.createView() },
+            { binding: 4, resource: this.clamped },
+          ],
+        })
+      // The cells' pass reads the sea in the cells' place: what a pass draws into, it cannot also read.
+      this.bgCells = group(this.sceneView)
+      this.bgLook = group(this.cellTex.createView())
+      this.cellsPass = { colorAttachments: [{ view: this.cellTex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] }
+    }
     this.width = width
     this.height = height
     const usage = 16
@@ -343,6 +403,11 @@ export class Gfx {
     }
     d.queue.writeBuffer(this.ubuf, 0, this.passU)
     d.queue.writeBuffer(this.wbuf, 0, this.water)
+    const scene = this.sceneView
+    if (scene !== undefined) {
+      this.look[39] = this.clock
+      d.queue.writeBuffer(this.lbuf, 0, this.look)
+    }
 
     const view = this.context.getCurrentTexture().createView()
     const enc = d.createCommandEncoder()
@@ -372,12 +437,12 @@ export class Gfx {
         this.play(v, this.blur2Ops, this.atlas, 1, this.bgBlurV)
         v.end()
       }
-      this.mainColour.resolveTarget = view
+      this.mainColour.resolveTarget = scene ?? view
       this.mainColour.clearValue = this.clearColour
       this.clearColour.r = water[0]
       this.clearColour.g = water[1]
       this.clearColour.b = water[2]
-      const p = enc.beginRenderPass(this.stamp(this.mainPass, true))
+      const p = enc.beginRenderPass(this.stamp(this.mainPass, scene === undefined))
       if (watching) {
         p.setPipeline(this.waterPipe)
         this.offsets[0] = 0
@@ -387,6 +452,19 @@ export class Gfx {
       }
       this.play(p, this.mainOps, this.main, 0, this.bgMain)
       p.end()
+      if (scene !== undefined) {
+        const c = enc.beginRenderPass(this.stamp(this.cellsPass!, false))
+        c.setPipeline(this.cellsPipe)
+        c.setBindGroup(0, this.bgCells!)
+        c.draw(3)
+        c.end()
+        this.finalColour.view = view
+        const q = enc.beginRenderPass(this.stamp(this.finalPass, true))
+        q.setPipeline(this.lookPipe)
+        q.setBindGroup(0, this.bgLook!)
+        q.draw(3)
+        q.end()
+      }
     }
     if (this.timed && this.frames < TIMED) {
       enc.resolveQuerySet(this.query!, 0, 2, this.resolve!, this.frames * 256)

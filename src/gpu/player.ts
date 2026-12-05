@@ -10,6 +10,7 @@ import { KINDS, depthOf, sizeOf, type Kind } from './reference/sim.ts'
 import { DRAW } from './draw/all.ts'
 import { ATLAS_H, ATLAS_W, Gfx } from './gfx.ts'
 import { OP_QUAD, OP_SCISSOR, Ops } from './gpen.ts'
+import { lookAtlas, writeLook } from './look.ts'
 import { M, createSea, fromFn, discsOf, middleOf, place, shift, spineOf, stepSea, type Beast, type Rand, type Sea } from './sea.ts'
 
 void CLEAR
@@ -103,6 +104,10 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
   let scale = 1
   let cols = 0
   let rows = 0
+  // The mosaic, unless a look is on: a look is drawn over the smooth sea.
+  let mosaic = false
+  // The look's ink, paper and glow, which change with the theme (see writeLook).
+  const LK = new Float32Array(9)
   let watch: { sea: Sea; kind: Kind; view: number; x: number; y: number } | undefined
   let covered = (): number => 0
   const deep = new Float32Array(3)
@@ -185,7 +190,8 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
   /** The still water and the mosaic's tiles: new targets, glyphs and dashes. Only on a change, never in a frame. */
   function water(): void {
     const cell = settings.cell
-    const mosaic = settings.style === 'mosaic'
+    const look = settings.look ?? null
+    mosaic = look === null && settings.style === 'mosaic'
     cols = Math.ceil(canvas.width / (cell * scale))
     rows = Math.ceil(canvas.height / (cell * scale))
     const t = cell * scale
@@ -207,7 +213,15 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
       const y = Math.floor(rand() * rows)
       dashes[y * cols + x] = Math.min(255, dashes[y * cols + x]! + 1)
     }
-    gfx.resize(canvas.width, canvas.height, mosaic, cols, rows, glyphs, dashes, table)
+    let cells: { cols: number; rows: number; glyphs: HTMLCanvasElement } | undefined
+    if (look !== null) {
+      const cw = Math.max(2, Math.round(t * look.cell[0]))
+      const ch = Math.max(2, Math.round(t * look.cell[1]))
+      const atlas = lookAtlas(look, cw, ch)
+      cells = { cols: Math.ceil(canvas.width / cw), rows: Math.ceil(canvas.height / ch), glyphs: atlas.picture }
+      writeLook(gfx.look, LK, look, canvas.width, canvas.height, cw, ch, cells.cols, cells.rows, atlas.count)
+    }
+    gfx.resize(canvas.width, canvas.height, mosaic, cols, rows, glyphs, dashes, table, cells)
     const w = gfx.water
     const grid = mosaic && settings.grid
     const dashed = grid && watch === undefined
@@ -235,6 +249,18 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
     for (let i = 0; i < 12; i += 1) w[8 + i] = ends[6 + i]! + (ends[ENDS + 6 + i]! - ends[6 + i]!) * k
     w[30] = ends[18]! + (ends[ENDS + 18]! - ends[18]!) * k
     caustic = ends[19]! + (ends[ENDS + 19]! - ends[19]!) * k
+    // The look's: the water it measures against, and its ink and paper, changing places as far as the theme is light.
+    const L = gfx.look
+    const flip = LK[6]! * k
+    for (let i = 0; i < 3; i += 1) {
+      const paper = LK[7]! > 0 ? waterRGB[i]! * (0.5 + 0.5 * k) : LK[3 + i]!
+      L[8 + i] = LK[i]! + (paper - LK[i]!) * flip
+      L[12 + i] = paper + (LK[i]! - paper) * flip
+      L[32 + i] = waterRGB[i]!
+    }
+    L[35] = k
+    // No glow on a light sea's own paper: it would wash the ink out.
+    L[42] = LK[8]! * (LK[7]! > 0 ? 1 - k : 1)
   }
 
   // The view, as index.ts's `view()`: from where, at what scale.
@@ -305,7 +331,6 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
       }
       order[j] = i
     }
-    const mosaic = settings.style === 'mosaic'
     // Smooth: the atlas is filled shelf by shelf.
     let ax = 0
     let ay = 0
@@ -571,7 +596,7 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
         tint()
       }
     }
-    if (patch.style !== undefined || patch.cell !== undefined || patch.grid !== undefined || patch.colour !== undefined) water()
+    if (patch.style !== undefined || patch.cell !== undefined || patch.grid !== undefined || patch.colour !== undefined || patch.look !== undefined) water()
     if (patch.species !== undefined || patch.atOnce !== undefined) {
       rules()
       // Nothing vanishes: a kind no longer wanted, and the oldest beyond the new count, swim off.

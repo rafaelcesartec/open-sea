@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "open-sea",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "npm run build:gpu && python3 -m http.server 8791 -d dist"],
+      "port": 8791
+    },
+    {
+      "name": "open-sea-canvas",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": ["-m", "http.server", "8792"],
+      "port": 8792
+    }
+  ]
+}

@@ -81,6 +81,22 @@ object, array or closure. So in anything that runs each frame (`sea.ts`, `draw/`
 - A number stored at the module's level is a field of `$` (a `let` there would box it at every write); start it as a
   fraction (`0.5`) if it will hold fractions.
 
+## Looks
+
+A look draws the smooth sea again in cells: glyphs, dots, braille, bricks, tiles, specks, with its own colours and
+what plays over them (scanlines, grain, an old screen's glass). Only this version has them; the canvas version and
+the Claude theme do not.
+
+- `gfx.ts` draws the smooth sea into a texture instead of the screen, then `look.wgsl` runs twice: each cell's colour
+  into a small target (`fsCells`), then the screen (`fsLook`). A cell is as full as its colour is far from the
+  water's, so a look reads the same on the dark sea and the light one.
+- `look.ts`: what a look is made of (`Look`), and how the player hands one to the shader. `looks.ts`: the list the
+  site offers. The player does not have the list: `settings.look` is the whole look, and Export writes the one
+  chosen, as tuned in the panel, into the file.
+- **A new look** of an existing kind of cell is a line in `looks.ts`. A new kind of cell is a name in `MODES`
+  (`look.ts`) and its branch in `fsLook`, in the same order. `node --test src/gpu/` checks every look in the list;
+  then look at it on the page in both themes, and time it: `node scripts/bench.mjs <its name> 20`.
+
 ## Files
 
 - `play.ts`: the player's script, on its own: what Export copies into the file it writes.
@@ -90,6 +106,7 @@ object, array or closure. So in anything that runs each frame (`sea.ts`, `draw/`
 - `draw/`: each body's drawing, the same calls as `src/draw/`; `draw/rec.ts` records them for the tests.
 - `gpen.ts`: the pen the drawings draw with: paths into stencil and cover draws, batched.
 - `gfx.ts`, `sea.wgsl`: the GPU's targets, pipelines, passes and shaders.
+- `look.ts`, `look.wgsl`, `looks.ts`: the looks (above).
 - `bench.ts`: the benchmark; `hyp.ts`: `Math.hypot` that does not box.
 - `reference/`: the canvas sources the port follows.
 - `scripts/build-gpu.mjs`, `scripts/inline.mjs` (the build), `scripts/bench.mjs` and `scripts/chrome.mjs` (headless

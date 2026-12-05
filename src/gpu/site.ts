@@ -3,6 +3,7 @@
 
 import { mountPanel, type Settings } from '../panel.ts'
 import { bench } from './bench.ts'
+import { LOOKS } from './looks.ts'
 import { KINDS } from './reference/sim.ts'
 import type { Names, play as Play } from './player.ts'
 
@@ -10,7 +11,7 @@ const SAVED = 'open-water:settings'
 const { play } = (globalThis as unknown as { OpenWater: { play: typeof Play } }).OpenWater
 
 function defaults(): Settings {
-  return { theme: 'dark', style: 'mosaic', zoomOut: 1.5, cell: 10, atOnce: 4, species: KINDS.map(k => k.name) as Names, speed: 1, paused: false, observe: null, level: 1, surface: true, colour: true, grid: true }
+  return { theme: 'dark', style: 'mosaic', zoomOut: 1.5, cell: 10, atOnce: 4, species: KINDS.map(k => k.name) as Names, speed: 1, paused: false, observe: null, level: 1, surface: true, colour: true, grid: true, look: null }
 }
 
 /** The viewer's last choices, if this browser kept them; only what makes sense now. */
@@ -34,6 +35,10 @@ function load(): Settings {
   settings.level = [1, 2, 3].includes(settings.level) ? settings.level : 1
   settings.species = (Array.isArray(settings.species) ? KINDS.map(k => k.name).filter(n => (settings.species as string[]).includes(n)) : KINDS.map(k => k.name)) as Names
   settings.observe = null
+  // A look kept from before: the list's own of that name as it is now, with what was tuned of it.
+  const kept = settings.look ?? null
+  const known = kept === null ? undefined : LOOKS.find(l => l.name === kept.name)
+  settings.look = known === undefined || kept === null ? null : { ...known, contrast: number(kept.contrast, 0, 2, known.contrast), glow: number(kept.glow, 0, 1, known.glow), scanlines: number(kept.scanlines, 0, 1, known.scanlines), grain: number(kept.grain, 0, 0.4, known.grain) }
   return settings
 }
 
@@ -44,9 +49,10 @@ const kb = (n: number): string => `${(n / 1024).toFixed(1)} KB`
 async function exportFile(settings: Settings): Promise<string> {
   const player = document.getElementById('ow-player')!.textContent!
   const [night, day] = settings.colour ? ['#0a2034', '#2f86ad'] : ['#191919', '#dde6e9']
-  const { atOnce, species, style, surface, colour, zoomOut, cell, grid, speed } = settings
-  // Always the open sea; the theme is left out: the file follows the visitor's browser (play.ts).
-  const fixed = { atOnce, species, style, surface, colour, zoomOut, cell, grid, speed, paused: false, observe: null, level: 1 }
+  const { atOnce, species, style, surface, colour, zoomOut, cell, grid, speed, look } = settings
+  // Always the open sea; the theme is left out: the file follows the visitor's browser (play.ts). Of the looks, the
+  // one chosen, as tuned: the player has no list of them.
+  const fixed = { atOnce, species, style, surface, colour, zoomOut, cell, grid, speed, look, paused: false, observe: null, level: 1 }
   // `<` written as \u003c, so nothing in the settings can close the script.
   const config = JSON.stringify(fixed).replace(/</g, '\\u003c')
   const html =
@@ -82,7 +88,7 @@ async function start(): Promise<void> {
       // Not remembered: no storage here.
     }
   }
-  const panel = mountPanel(host, settings, change, app.inView, () => exportFile(settings))
+  const panel = mountPanel(host, settings, change, app.inView, () => exportFile(settings), LOOKS)
   app.cover(panel.covered)
 }
 

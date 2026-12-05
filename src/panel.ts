@@ -7,6 +7,7 @@
 // mosaic or smooth, how far off, the tile) and time (pause in the header, speed).
 // Keys: space pauses, H hides the panel, the arrows step through the animals while watching, Esc back to the sea.
 
+import type { Look } from './gpu/look.ts'
 import { KINDS, type Kind } from './sim.ts'
 
 export type Settings = {
@@ -33,6 +34,8 @@ export type Settings = {
   colour: boolean
   /** Mosaic only: the faint grid and loose dashes over the water; off, the water is plain. */
   grid: boolean
+  /** The WebGPU sea only: a look drawn over the smooth sea (src/gpu/look.ts); null, the sea as it is. */
+  look?: Look | null
 }
 
 type Name = Kind['name']
@@ -59,6 +62,8 @@ const GROUPS: [string, Name[]][] = [
   ['Others', ['turtle', 'manta', 'squid', 'jacks']],
 ]
 const ORDER: Name[] = GROUPS.flatMap(([, names]) => names)
+/** What of a look the panel lets you tune: its key in the look, its name, and how far it goes. */
+const TUNE: [keyof Look, string, number][] = [['contrast', 'Contrast', 2], ['glow', 'Glow', 1], ['scanlines', 'Scanlines', 1], ['grain', 'Grain', 0.4]]
 
 const metres = (n: number): string => `${n.toLocaleString('en', { maximumFractionDigits: 1 })} m`
 const sizeOf = (name: Name): string => {
@@ -181,7 +186,7 @@ h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: 0.01em; }
 .modes button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); text-shadow: none; }
 
 .page { padding: 4px 18px 14px; }
-.page[hidden] { display: none; }
+.page[hidden], [data-row][hidden] { display: none; }
 .shared { padding: 4px 18px 14px; border-top: 1px solid var(--track); }
 .section { margin: 12px 0 0; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
 .pair { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -202,6 +207,9 @@ h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: 0.01em; }
 
 .group { margin: 10px 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
 .chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.chips.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tune { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+.tune .label { margin-bottom: 4px; }
 .chip {
   min-width: 0; display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 11px; text-align: left;
   background: var(--chip); border: 1px solid transparent; color: var(--faint);
@@ -264,6 +272,8 @@ export function mountPanel(
   inView: () => Name[],
   /** Given, an Export button: it makes a file of the sea as set, and says what it made. */
   exportFile?: () => Promise<string>,
+  /** Given (the WebGPU sea), a choice among these looks, and what to tune of the one chosen. */
+  looks?: Look[],
 ): { remove: () => void; covered: () => number } {
   const root = document.createElement('div')
   host.appendChild(root)
@@ -311,7 +321,13 @@ export function mountPanel(
 
       <div class="shared">
         <div class="section">View</div>
-        <div class="block pair"><span>Style</span>${seg('style', 'Style', [['mosaic', 'Mosaic'], ['smooth', 'Smooth']])}</div>
+        ${
+          looks === undefined
+            ? ''
+            : `<div class="block"><div class="label"><span>Look</span><span class="hint">over the smooth sea</span></div><div class="chips three"><button type="button" class="chip" data-look=""><span class="name">None</span></button>${looks.map(l => `<button type="button" class="chip" data-look="${l.name}"><span class="name">${l.label}</span></button>`).join('')}</div></div>
+        <div class="tune" data-row="tune">${TUNE.map(([key, label, max]) => `<div class="block"><div class="label"><label for="tune-${key}">${label}</label></div><input id="tune-${key}" data-tune="${key}" type="range" min="0" max="${max}" step="0.01"></div>`).join('')}</div>`
+        }
+        <div class="block pair" data-row="style"><span>Style</span>${seg('style', 'Style', [['mosaic', 'Mosaic'], ['smooth', 'Smooth']])}</div>
         <div class="block pair"><span>Surface</span>${seg('surface', 'Surface', [['on', 'Lit'], ['off', 'Off']])}</div>
         <div class="block pair"><span>Sea</span>${seg('colour', 'Sea', [['on', 'Blue'], ['off', 'Mono']])}</div>
         <div class="block">
@@ -320,7 +336,7 @@ export function mountPanel(
           <div class="ends"><span>Near</span><span>Far</span></div>
         </div>
         <div class="block" data-row="cell">
-          <div class="label"><label for="cell">Mosaic tile</label><span class="hint" data-value="cell"></span></div>
+          <div class="label"><label for="cell" data-cell-label></label><span class="hint" data-value="cell"></span></div>
           <input id="cell" type="range" min="6" max="20" step="1">
           <div class="ends"><span>Fine</span><span>Coarse</span></div>
         </div>
@@ -410,9 +426,16 @@ export function mountPanel(
     $<HTMLSpanElement>('[data-value="zoomOut"]').textContent = `${settings.zoomOut.toFixed(1)}×`
     $<HTMLInputElement>('#cell').value = String(settings.cell)
     $<HTMLSpanElement>('[data-value="cell"]').textContent = String(settings.cell)
+    // A look is drawn over the smooth sea, in cells of its own: the style is not asked, the tile is the cell.
+    const look = settings.look ?? null
+    for (const b of $$<HTMLButtonElement>('[data-look]')) b.setAttribute('aria-pressed', String(b.dataset.look === (look?.name ?? '')))
+    for (const row of $$<HTMLDivElement>('[data-row="tune"]')) row.hidden = look === null
+    if (look !== null) for (const input of $$<HTMLInputElement>('[data-tune]')) input.value = String(look[input.dataset.tune as keyof Look])
+    $<HTMLDivElement>('[data-row="style"]').hidden = look !== null
+    $<HTMLLabelElement>('[data-cell-label]').textContent = look === null ? 'Mosaic tile' : 'Cell'
     // The tile only matters in the mosaic.
-    $<HTMLDivElement>('[data-row="cell"]').hidden = settings.style !== 'mosaic'
-    $<HTMLDivElement>('[data-row="grid"]').hidden = settings.style !== 'mosaic'
+    $<HTMLDivElement>('[data-row="cell"]').hidden = look === null && settings.style !== 'mosaic'
+    $<HTMLDivElement>('[data-row="grid"]').hidden = look !== null || settings.style !== 'mosaic'
     status()
   }
 
@@ -429,6 +452,8 @@ export function mountPanel(
     else if (d.speed !== undefined) set({ speed: Number(d.speed) })
     else if (b.hasAttribute('data-theme-toggle')) set({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
     else if (d.style !== undefined) set({ style: d.style as Settings['style'] })
+    // A copy: tuning it leaves the list's own as it was.
+    else if (d.look !== undefined) set({ look: d.look === '' ? null : { ...looks!.find(l => l.name === d.look)! } })
     else if (d.level !== undefined) set({ level: Number(d.level) as Settings['level'] })
     else if (d.surface !== undefined) set({ surface: d.surface === 'on' })
     else if (d.grid !== undefined) set({ grid: d.grid === 'on' })
@@ -452,6 +477,7 @@ export function mountPanel(
     const input = e.target as HTMLInputElement
     // Both follow the slider as it moves: neither starts the sea over.
     if (input.id === 'cell' || input.id === 'zoomOut') set({ [input.id]: Number(input.value) })
+    else if (input.dataset.tune !== undefined && settings.look != null) set({ look: { ...settings.look, [input.dataset.tune]: Number(input.value) } })
   })
 
   // Keys anywhere on the page, unless typing in a field or using a control that wants them.

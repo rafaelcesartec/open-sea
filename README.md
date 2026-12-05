@@ -145,7 +145,7 @@ claude --plugin-dir theme           # a session with the theme from this folder;
 - `src/svg.ts`: a drawing context that writes SVG instead of painting, and joins several moments into one animated SVG.
 - `src/mosaic.ts`: the mosaic's tiles (the same as the page's) and the mosaic with no canvas.
 - `src/backdrop.ts`: the sea as the Claude app's background; `theme/` is the mod that uses it.
-- `src/gpu/`: the same sea on WebGPU, as one file (`npm run build:gpu`, into `dist/index.html`), with an Export button that writes it for another site. A port: a change to the simulation or the drawings is carried over as [src/gpu/README.md](src/gpu/README.md) says.
+- `src/gpu/`: the same sea on WebGPU, as one file (`npm run build:gpu`, into `dist/index.html`), with an Export button that writes it for another site, and fifteen looks over the smooth sea (glyphs, braille, dots, bricks, dither and more) to choose and tune before exporting. A port: a change to the simulation or the drawings is carried over as [src/gpu/README.md](src/gpu/README.md) says.
 
 Everything is TypeScript; the only JavaScript is what is built (`open-water.js` and `theme/hooks/backdrop.js`) and `theme/hooks/make-colors.js`, copied as it came from the Claude Code mod kit. It works the same with Node or Bun:
 
