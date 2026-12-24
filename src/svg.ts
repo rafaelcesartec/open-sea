@@ -22,16 +22,14 @@ export class SvgPath {
   private k = 1
   private ox = 0
   private oy = 0
-  private dx = 0
-  private dy = 0
 
-  /** From now on every point is taken `k` times as far from (ox, oy), then moved by (dx, dy): a body deeper down is
-   * drawn smaller, and a shadow is its body moved. Called with no arguments, it goes back to the drawing as it is. */
-  scaleAbout(k: number, ox = 0, oy = 0, dx = 0, dy = 0): void {
-    ;[this.k, this.ox, this.oy, this.dx, this.dy] = [k, ox, oy, dx, dy]
+  /** From now on every point is taken `k` times as far from (ox, oy): a body deeper down is drawn smaller. Called
+   * with 1 alone, it goes back to the drawing as it is. */
+  scaleAbout(k: number, ox = 0, oy = 0): void {
+    ;[this.k, this.ox, this.oy] = [k, ox, oy]
   }
   private map(x: number, y: number): [number, number] {
-    return [this.ox + (x - this.ox) * this.k + this.dx, this.oy + (y - this.oy) * this.k + this.dy]
+    return [this.ox + (x - this.ox) * this.k, this.oy + (y - this.oy) * this.k]
   }
 
   reset(): void {

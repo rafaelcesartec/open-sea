@@ -285,6 +285,20 @@ export class RasterCtx extends SvgPath {
     }
   }
 
+  /** Each tile the body would cover most of if it lay `by` samples further down and to the right: its shadow. */
+  cast(by: number, dark: (tile: number) => void): void {
+    const [i0, j0, i1, j1] = this.box
+    if (i1! < i0!) return
+    const [tx1, ty1] = [Math.min(this.cols - 1, Math.floor((i1! + by) / S)), Math.min(this.rows - 1, Math.floor((j1! + by) / S))]
+    for (let ty = Math.floor((j0! + by) / S); ty <= ty1; ty += 1) {
+      for (let tx = Math.floor((i0! + by) / S); tx <= tx1; tx += 1) {
+        let a = 0
+        for (let j = Math.max(0, ty * S - by); j < (ty + 1) * S - by; j += 1) for (let i = Math.max(0, tx * S - by); i < (tx + 1) * S - by; i += 1) a += this.a[j * this.w + i]!
+        if (a / (S * S) >= 0.5) dark(ty * this.cols + tx)
+      }
+    }
+  }
+
   /** Each tile a body covers most of, with its colour there; then the samples clear for the next body. */
   take(lit: (tile: number, r: number, g: number, b: number) => void): void {
     const [i0, j0, i1, j1] = this.box
@@ -429,15 +443,11 @@ export function createMosaic(width: number, height: number, tile: number, textur
     ctx,
     /** A new moment, all water. */
     shot: (): Shot => new Int32Array(cols * rows).fill(-1),
-    /** Lights the tiles of the body just drawn into `ctx`, `depth` deep (0 at the surface to 1), over `shot`. A shadow
-     * (`shadow` a level above 0) darkens the tiles it falls on instead: black, that see-through, whatever is there. */
-    take(shot: Shot, depth: number, shadow = 0): void {
-      if (shadow > 0) {
-        ctx.take(t => {
-          shot[t] = shadow << 24
-        })
-        return
-      }
+    /** Lights the tiles of the body just drawn into `ctx`, `depth` deep (0 at the surface to 1), over `shot`. Its
+     * shadow (`shadow` a level above 0) first darkens the tiles it falls on, `off` units down and to the right: black,
+     * that see-through, whatever is there. The body then covers it where they meet. */
+    take(shot: Shot, depth: number, shadow = 0, off = 0): void {
+      if (shadow > 0) ctx.cast(Math.round((off * S) / tile), t => void (shot[t] = shadow << 24))
       // As see-through as it is deep.
       const level = Math.max(1, Math.round((1 - depth * CLEAR) * LEVELS))
       const step = (Q * LEVELS) / level

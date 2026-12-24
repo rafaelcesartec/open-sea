@@ -2,13 +2,15 @@
 
 import { expect, mock, test } from 'claude-code/testing'
 
+// Two tests, not one: the sea is worked out for real, without a JIT here as in the app, and a test has five seconds.
+
 const BACKDROP = {
   plugin: 'open-water',
   component: 'Backdrop',
   props: { scene: 'open-water', plugin: 'open-water', glass: { blur: 0, opacity: 0 } },
 } as const
 
-test('a stretch every two seconds, the sea is left for other sessions, and a chat nobody asks for stops', async ($, on) => {
+test('a stretch every two seconds, and the sea is left for other sessions', async ($, on) => {
   const clock = mock.clock(on, { now: 1_800_000_000_000 })
   const store: Record<string, unknown> = {}
   on('store.get', (_, e) => ({ value: store[e.key] }))
@@ -46,6 +48,24 @@ test('a stretch every two seconds, the sea is left for other sessions, and a cha
   const kept = store.sea as { at: number; born: number }
   expect(kept.born).toBe(18_000_000_001)
   expect(kept.at <= clock.now() / 100).toBe(true)
+  await ui.unmount()
+})
+
+test('a chat nobody asks for stops, and shown again carries on the sea that was left', async ($, on) => {
+  const clock = mock.clock(on, { now: 1_800_000_000_000 })
+  const store: Record<string, unknown> = {}
+  on('store.get', (_, e) => ({ value: store[e.key] }))
+  on('store.set', (_, e) => {
+    store[e.key] = e.value
+    return { value: undefined }
+  })
+
+  const ui = await $.ui.mount({ ...BACKDROP, surface: 'desktop' })
+  await clock.advance(2000)
+  await ui.redraw()
+  const over = (await ui.findAll({ type: 'Svg' }))[0]!.props.source
+  const kept = store.sea as { born: number }
+  expect(kept.born).toBe(18_000_000_001)
 
   // Out of view the app asks no more: a few stretches on nothing more is worked out; shown again, the sea is the
   // one that was left, from that moment.
@@ -58,7 +78,8 @@ test('a stretch every two seconds, the sea is left for other sessions, and a cha
   const shown = await again.findAll({ type: 'Svg' })
   expect(shown).toHaveLength(1)
   expect(shown[0]!.props.source).not.toBe(over)
-  await clock.advance(8000)
+  await clock.advance(2000)
+  expect(store.sea).not.toBe(left)
   expect((store.sea as { born: number }).born).toBe(kept.born)
   await again.unmount()
 })

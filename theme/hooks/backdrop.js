@@ -2065,13 +2065,11 @@ class SvgPath {
   k = 1;
   ox = 0;
   oy = 0;
-  dx = 0;
-  dy = 0;
-  scaleAbout(k, ox = 0, oy = 0, dx = 0, dy = 0) {
-    [this.k, this.ox, this.oy, this.dx, this.dy] = [k, ox, oy, dx, dy];
+  scaleAbout(k, ox = 0, oy = 0) {
+    [this.k, this.ox, this.oy] = [k, ox, oy];
   }
   map(x, y) {
-    return [this.ox + (x - this.ox) * this.k + this.dx, this.oy + (y - this.oy) * this.k + this.dy];
+    return [this.ox + (x - this.ox) * this.k, this.oy + (y - this.oy) * this.k];
   }
   reset() {
     this.parts = [];
@@ -2546,6 +2544,22 @@ class RasterCtx extends SvgPath {
         box[3] = j;
     };
   }
+  cast(by, dark) {
+    const [i0, j0, i1, j1] = this.box;
+    if (i1 < i0)
+      return;
+    const [tx1, ty1] = [Math.min(this.cols - 1, Math.floor((i1 + by) / S)), Math.min(this.rows - 1, Math.floor((j1 + by) / S))];
+    for (let ty = Math.floor((j0 + by) / S);ty <= ty1; ty += 1) {
+      for (let tx = Math.floor((i0 + by) / S);tx <= tx1; tx += 1) {
+        let a = 0;
+        for (let j = Math.max(0, ty * S - by);j < (ty + 1) * S - by; j += 1)
+          for (let i = Math.max(0, tx * S - by);i < (tx + 1) * S - by; i += 1)
+            a += this.a[j * this.w + i];
+        if (a / (S * S) >= 0.5)
+          dark(ty * this.cols + tx);
+      }
+    }
+  }
   take(lit) {
     const [i0, j0, i1, j1] = this.box;
     if (i1 < i0)
@@ -2654,13 +2668,9 @@ function createMosaic(width, height, tile, texture = true) {
   return {
     ctx,
     shot: () => new Int32Array(cols * rows).fill(-1),
-    take(shot, depth, shadow = 0) {
-      if (shadow > 0) {
-        ctx.take((t) => {
-          shot[t] = shadow << 24;
-        });
-        return;
-      }
+    take(shot, depth, shadow = 0, off = 0) {
+      if (shadow > 0)
+        ctx.cast(Math.round(off * S / tile), (t) => void (shot[t] = shadow << 24));
       const level = Math.max(1, Math.round((1 - depth * CLEAR) * LEVELS));
       const step = Q * LEVELS / level;
       ctx.take((t, r, g, b) => {
@@ -2760,13 +2770,9 @@ function createBackdrop(o = {}) {
     const ctx = tiles.ctx;
     for (const a of inOrder()) {
       const z = sizeOf(a.depth);
-      const d = ctx.tile * (0.5 + a.depth);
-      ctx.scaleAbout(z, a.x, a.y, d, d);
-      DRAW[KINDS[a.kind].plan](ctx, a, ctx.tile);
-      tiles.take(shot, a.depth, a.depth < 0.5 ? 3 : 2);
       ctx.scaleAbout(z, a.x, a.y);
       DRAW[KINDS[a.kind].plan](ctx, a, ctx.tile);
-      tiles.take(shot, a.depth);
+      tiles.take(shot, a.depth, a.depth < 0.5 ? 3 : 2, ctx.tile * (0.5 + a.depth));
     }
     ctx.scaleAbout(1);
     return shot;

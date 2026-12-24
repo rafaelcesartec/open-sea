@@ -127,15 +127,12 @@ export function createBackdrop(o: BackdropOptions = {}): Backdrop {
     const ctx = tiles.ctx
     for (const a of inOrder()) {
       const z = sizeOf(a.depth)
-      const d = ctx.tile * (0.5 + a.depth)
-      // Its shadow first, moved down and to the right, the further down the body: over the water and over whatever
-      // swims deeper, which is drawn already. Its body then covers the shadow where they meet.
-      ctx.scaleAbout(z, a.x, a.y, d, d)
-      DRAW[KINDS[a.kind]!.plan](ctx as unknown as Ctx, a, ctx.tile)
-      tiles.take(shot, a.depth, a.depth < 0.5 ? 3 : 2)
       ctx.scaleAbout(z, a.x, a.y)
       DRAW[KINDS[a.kind]!.plan](ctx as unknown as Ctx, a, ctx.tile)
-      tiles.take(shot, a.depth)
+      // Its shadow falls the further off the deeper the body, over the water and over whatever swims deeper, which is
+      // drawn already. Taken from the same drawing: drawn on its own it took half the time of a send, and the app,
+      // which runs this without a JIT, got the next stretch late.
+      tiles.take(shot, a.depth, a.depth < 0.5 ? 3 : 2, ctx.tile * (0.5 + a.depth))
     }
     ctx.scaleAbout(1)
     return shot
