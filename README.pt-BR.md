@@ -4,7 +4,7 @@
 
 ![Animais em mosaico nadando sobre um fundo liso: lula-gigante, tartaruga, golfinho, manta e dois tubarões](assets/open-water.svg)
 
-**Veja ao vivo:** https://rafaelcesardev.github.io/open-water/ (canvas) · https://opensea.rafaelcesar.com (WebGPU, Chrome ou Edge) · **Tema do Claude:** [instalar](#tema-do-claude)
+**Veja ao vivo:** https://rafaelcesartec.github.io/open-sea/ (canvas) · https://opensea.rafaelcesar.com (WebGPU, Chrome ou Edge) · **Tema do Claude:** [instalar](#tema-do-claude)
 
 Um oceano azul visto de cima, ao vivo, e os animais que passam por ele no tamanho real de cada um: tubarões (branco, martelo, tigre, galha-preta e tubarão-baleia), baleia-azul, baleia-jubarte, orca, golfinho, tartaruga-verde, manta, lula-gigante e um cardume de xaréus-olho-grande. Desenhados como um mosaico de ladrilhos com letras, ou com o contorno liso.
 
@@ -83,12 +83,12 @@ Os animais do Open Sea passando ao vivo atrás da conversa no app desktop do Cla
 
 Precisa do Claude Code 2.1.275 ou mais novo.
 
-No app desktop: clique no **+** ao lado da caixa de mensagem, depois em **Plugins**, **Add marketplace**, digite `rafaelcesardev/open-water` e, em seguida, **Add plugin** no Open Sea.
+No app desktop: clique no **+** ao lado da caixa de mensagem, depois em **Plugins**, **Add marketplace**, digite `rafaelcesartec/open-sea` e, em seguida, **Add plugin** no Open Sea.
 
 No terminal, dentro de uma sessão do Claude Code:
 
 ```
-/plugin install open-water --marketplace rafaelcesardev/open-water
+/plugin install open-water --marketplace rafaelcesartec/open-sea
 ```
 
 Ele pergunta se pode adicionar o marketplace (responda `y`) e onde instalar (para você, em todos os projetos, ou só neste).
@@ -96,7 +96,7 @@ Ele pergunta se pode adicionar o marketplace (responda `y`) e onde instalar (par
 Ou direto do shell:
 
 ```bash
-claude plugin install open-water --marketplace rafaelcesardev/open-water
+claude plugin install open-water --marketplace rafaelcesartec/open-sea
 ```
 
 Depois de instalar, abra uma sessão nova no app: o tema entra quando a sessão começa.

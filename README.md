@@ -4,7 +4,7 @@
 
 ![Mosaic animals swimming over a plain background: a giant squid, a turtle, a dolphin, a manta and two sharks](assets/open-water.svg)
 
-**See it live:** https://rafaelcesardev.github.io/open-water/ (canvas) · https://opensea.rafaelcesar.com (WebGPU, Chrome or Edge) · **Claude theme:** [install](#claude-theme)
+**See it live:** https://rafaelcesartec.github.io/open-sea/ (canvas) · https://opensea.rafaelcesar.com (WebGPU, Chrome or Edge) · **Claude theme:** [install](#claude-theme)
 
 An ocean seen from above, in black and white, live, and the animals that pass through it, each at its real size: sharks (great white, hammerhead, tiger, blacktip and whale shark), blue whale, humpback, orca, dolphin, green turtle, manta, giant squid, a school of bigeye jacks. Drawn as a mosaic of lettered tiles, or as smooth outlines.
 
@@ -84,12 +84,12 @@ Open Sea's animals swimming live behind the conversation in the Claude desktop a
 
 Needs Claude Code 2.1.275 or newer.
 
-In the desktop app: click **+** next to the message box, then **Plugins**, **Add marketplace**, type `rafaelcesardev/open-water`, and then **Add plugin** on Open Sea.
+In the desktop app: click **+** next to the message box, then **Plugins**, **Add marketplace**, type `rafaelcesartec/open-sea`, and then **Add plugin** on Open Sea.
 
 In the terminal, inside a Claude Code session:
 
 ```
-/plugin install open-water --marketplace rafaelcesardev/open-water
+/plugin install open-water --marketplace rafaelcesartec/open-sea
 ```
 
 It asks whether it may add the marketplace (answer `y`) and where to install (for you, in all projects, or in this one only).
@@ -97,7 +97,7 @@ It asks whether it may add the marketplace (answer `y`) and where to install (fo
 Or straight from the shell:
 
 ```bash
-claude plugin install open-water --marketplace rafaelcesardev/open-water
+claude plugin install open-water --marketplace rafaelcesartec/open-sea
 ```
 
 After installing, open a new session in the app: the theme comes in when the session starts.
