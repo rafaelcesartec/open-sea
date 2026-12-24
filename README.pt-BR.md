@@ -44,7 +44,7 @@ O painel recolhe num botão. Em tela estreita, ele já começa recolhido. As esc
 Abra `index.html` por um servidor (módulos não carregam direto do arquivo):
 
 ```bash
-npx serve .   # ou: bunx serve .
+bunx serve .
 ```
 
 Num site, basta o `open-water.js` e um elemento para ocupar:
@@ -127,7 +127,7 @@ O app aceita como fundo um SVG sem script, redesenhado no máximo 10 vezes por s
 ### Desenvolver
 
 ```bash
-npm run theme                       # gera theme/hooks/backdrop.js a partir de src/backdrop.ts
+bun run theme                       # gera theme/hooks/backdrop.js a partir de src/backdrop.ts
 claude --plugin-dir theme           # uma sessão com o tema desta pasta; ou CLAUDE_CODE_PLUGIN_DIRS=theme
 ```
 
@@ -145,15 +145,17 @@ O `theme/hooks/backdrop.js` vai no repositório, já gerado: quem instala não p
 - `src/svg.ts`: um contexto de desenho que grava SVG em vez de pintar, e junta vários momentos num SVG animado.
 - `src/mosaic.ts`: os ladrilhos do mosaico (os mesmos da página) e o mosaico sem canvas.
 - `src/backdrop.ts`: o mar como fundo do app Claude; `theme/` é o mod que o usa.
-- `src/gpu/`: o mesmo mar em WebGPU, num arquivo só (`npm run build:gpu`, gera `dist/index.html`), com um botão Export que o grava para outro site. É um porte: uma mudança na simulação ou nos desenhos é levada para lá como diz [src/gpu/README.md](src/gpu/README.md).
+- `src/gpu/`: o mesmo mar em WebGPU, num arquivo só (`bun run build:gpu`, gera `dist/index.html`), com um botão Export que o grava para outro site. É um porte: uma mudança na simulação ou nos desenhos é levada para lá como diz [src/gpu/README.md](src/gpu/README.md).
 
 Tudo é TypeScript; o único JavaScript é o gerado (`open-water.js` e `theme/hooks/backdrop.js`) e o `theme/hooks/make-colors.js`, copiado como veio do kit de mods do Claude Code. Funciona igual com Node ou Bun:
 
 ```bash
-npm install      # ou: bun install
-npm run check    # confere os tipos (ou: bun run check)
-npm test         # testa a simulação (ou: bun test)
-npm run build    # gera o open-water.js de novo (ou: bun run build)
+bun install          # o Bun 1.5 ou mais novo roda tudo aqui
+bun run check        # confere os tipos
+bun run test         # testa a simulação e o porte em WebGPU
+bun run build        # gera o open-water.js de novo
+bun run app          # gera a página em WebGPU, serve e abre
+bun run app:compile  # o mesmo num programa só, build/open-sea (bun compile --trim)
 ```
 
 Os imports levam a extensão `.ts`, então o Node roda o código-fonte direto, sem compilar.

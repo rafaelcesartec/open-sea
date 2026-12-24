@@ -1,4 +1,4 @@
-// The simulation alone, with no canvas: `node --test` or `bun test`.
+// The simulation alone, with no canvas: `bun test`.
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'

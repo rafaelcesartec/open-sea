@@ -3,3 +3,4 @@ theme/.claude-plugin/types/
 .DS_Store
 dist
 .wrangler
+build

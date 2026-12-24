@@ -1,6 +1,7 @@
 // A look: the smooth sea, already drawn, drawn again in cells. First each cell's colour (fsCells, a small target),
 // then the screen (fsLook): every cell as a glyph, a dot, a brick… as full as the cell is far from the water's colour.
-// Only the animals are drawn so: the water is the look's plain paper, with nothing playing over it.
+// Only the animals are drawn so: the water is the look's plain paper, with nothing playing over it but the light an
+// animal gives off (fsLight): a halo round it, and a wake that breaks up cell by cell behind it.
 // What a look is made of is in look.ts; the looks themselves, in looks.ts.
 
 struct Look {
@@ -24,6 +25,10 @@ struct Look {
   tone: vec4f,
   // The screen's curve, grain, flicker, and how far the rows slide (in cells).
   fx2: vec4f,
+  // The wake: how bright; how much of the last frame's is left; how many cells it slid with the view, across and down.
+  wake: vec4f,
+  // The halo's stride, in cells, across and down.
+  halo: vec4f,
 }
 @group(0) @binding(0) var<uniform> u: Look;
 @group(0) @binding(1) var tS: texture_2d<f32>;
@@ -31,21 +36,24 @@ struct Look {
 // The glyphs side by side, emptiest first, each exactly a cell in size.
 @group(0) @binding(3) var tG: texture_2d<f32>;
 @group(0) @binding(4) var sL: sampler;
+// The light, a cell a pixel. The wake: its colour, and how bright. The halo: its colour times how bright, and that.
+@group(0) @binding(5) var tW: texture_2d<f32>;
+@group(0) @binding(6) var tH: texture_2d<f32>;
 
 @vertex fn vsLook(@builtin(vertex_index) v: u32) -> @builtin(position) vec4f {
   return vec4f(f32((v << 1u) & 2u) * 2. - 1., f32(v & 2u) * 2. - 1., 0., 1.);
 }
 
-// A cell's colour: the sea under it, sixteen samples of four pixels each.
+// A cell's colour: the sea under it, sixteen samples of four pixels each; and how much of it an animal covers.
 @fragment fn fsCells(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let o = floor(pos.xy) * u.canvas.zw;
-  var c = vec3f(0.);
+  var c = vec4f(0.);
   for (var y = 0; y < 4; y++) {
     for (var x = 0; x < 4; x++) {
-      c += textureSampleLevel(tS, sL, (o + (vec2f(f32(x), f32(y)) + .5) * u.canvas.zw / 4.) / u.canvas.xy, 0.).rgb;
+      c += textureSampleLevel(tS, sL, (o + (vec2f(f32(x), f32(y)) + .5) * u.canvas.zw / 4.) / u.canvas.xy, 0.);
     }
   }
-  return vec4f(c / 16., 1.);
+  return c / 16.;
 }
 
 fn hash(p: vec2f) -> f32 {
@@ -73,6 +81,35 @@ fn sig(c: vec3f) -> f32 {
   return clamp((clamp((l - u.tone.y) / (1. - u.tone.y), 0., 1.) - .5) * u.tone.x + .5, 0., 1.);
 }
 
+struct Light {
+  @location(0) wake: vec4f,
+  @location(1) halo: vec4f,
+}
+@fragment fn fsLight(@builtin(position) pos: vec4f) -> Light {
+  let c = textureLoad(tC, vec2i(pos.xy), 0);
+  // The last frame's wake, slid with the view, fading in each cell at a pace of its own: it breaks up as it goes.
+  let from_ = (pos.xy + u.wake.zw) / u.grid.xy;
+  var w = textureSampleLevel(tW, sL, from_, 0.);
+  w.a *= pow(u.wake.y, mix(3., .8, hash(floor(pos.xy)))) * step(0., min(min(from_.x, from_.y), min(1. - from_.x, 1. - from_.y)));
+  // As bright as the animal that leaves it, and a dark one leaves a little: never so much as to hide its outline.
+  let here = c.a * mix(.1, 1., sig(c.rgb));
+  if (here >= w.a) {
+    w = vec4f(c.rgb, here);
+  }
+  var h = vec4f(0.);
+  var total = 0.;
+  for (var y = -2; y <= 2; y++) {
+    for (var x = -2; x <= 2; x++) {
+      let o = vec2f(f32(x), f32(y));
+      let s = textureSampleLevel(tC, sL, (pos.xy + o * u.halo.xy) / u.grid.xy, 0.);
+      let k = exp(-dot(o, o) * .6);
+      h += vec4f(s.rgb, 1.) * sig(s.rgb) * s.a * k;
+      total += k;
+    }
+  }
+  return Light(w, h / total);
+}
+
 @fragment fn fsLook(@builtin(position) pos: vec4f) -> @location(0) vec4f {
   let size = u.canvas.xy;
   let cs = u.canvas.zw;
@@ -88,9 +125,19 @@ fn sig(c: vec3f) -> f32 {
   p.x += slide;
   let cell = floor(p / cs);
   let at = p - cell * cs;
-  let cv = textureLoad(tC, vec2i(clamp(floor(cell + .5 - vec2f(slide / cs.x, 0.)), vec2f(0.), u.grid.xy - 1.)), 0).rgb;
+  let under = vec2i(clamp(floor(cell + .5 - vec2f(slide / cs.x, 0.)), vec2f(0.), u.grid.xy - 1.));
+  let seen = textureLoad(tC, under, 0);
+  var cv = seen.rgb;
   let h = hash(cell);
   var l = sig(cv);
+  // The wake, only where no animal is, as an emptier cell of the same kind.
+  let stirred = textureLoad(tW, under, 0);
+  let trail = stirred.a * u.wake.x * .62 * (1. - smoothstep(.05, .4, seen.a));
+  let behind = trail > l;
+  if (behind) {
+    l = trail;
+    cv = mix(u.water.rgb, stirred.rgb, trail);
+  }
   // Shimmer: eight times a second some cells come out a little fuller or thinner. Empty water stays empty.
   l = clamp(l + (hash(cell + floor(u.fx.w * 8.) * vec2f(.37, .71)) - .5) * u.fx.z * .3 * step(.02, l), 0., 1.);
 
@@ -115,13 +162,13 @@ fn sig(c: vec3f) -> f32 {
     cover = textureLoad(tG, vec2i(vec2f(min(floor(l * u.grid.z), u.grid.z - 1.) * cs.x, 0.) + at), 0).r;
   } else if (mode < 1.5) {
     // Dots: as wide as the cell at full brightness, their area as the brightness.
-    cover = clamp(sqrt(l) * cs.x * .62 - length(at - cs * .5) + .5, 0., 1.) * step(.004, l);
+    cover = clamp(sqrt(l) * cs.x * .53 - length(at - cs * .5) + .5, 0., 1.) * step(.004, l);
   } else if (mode < 2.5) {
     // Braille: two dots by four a cell, each lit by the sea right under it.
     let sub = cs / vec2f(2., 4.);
     let pip = floor(at / sub);
     let mid = (pip + .5) * sub;
-    let there = sig(textureSampleLevel(tS, sL, (cell * cs + mid - vec2f(slide, 0.)) / size, 0.).rgb);
+    let there = max(sig(textureSampleLevel(tS, sL, (cell * cs + mid - vec2f(slide, 0.)) / size, 0.).rgb), select(0., l, behind));
     cover = step(bayer(cell * vec2f(2., 4.) + pip), there) * clamp(min(sub.x, sub.y) * .38 - length(at - mid) + .5, 0., 1.);
   } else if (mode < 3.5) {
     // Dither: one bit a cell.
@@ -155,15 +202,30 @@ fn sig(c: vec3f) -> f32 {
     cover = clamp(f * 1.6, 0., 1.) * step(.004, l);
   }
 
-  var c = mix(back, ink, cover);
-  c += ink * l * u.tone.z * .3;
-  c *= 1. - u.fx.x * .5 * (.5 + .5 * sin(pos.y * 3.14159265));
-  c *= 1. - dot(q, q) * u.fx.y * mix(1.6, .5, u.water.w);
+  // The scanlines and the vignette darken the ink alone: on light paper they would draw a grey box round every cell.
+  let lines = 1. - u.fx.x * .5 * (.5 + .5 * sin(pos.y * 3.14159265));
+  let dim = lines * (1. - dot(q, q) * u.fx.y * mix(1.6, .5, u.water.w));
+  var c = mix(back, ink * dim, cover);
   // Film: grain, the lamp wavering, a scratch now and then.
   let tick = floor(u.fx.w * 12.);
   c += (hash(pos.xy + fract(u.fx.w) * 61.7) - .5) * u.fx2.y;
   c *= 1. - u.fx2.z * .1 * hash(vec2f(tick, 3.));
   c += u.fx2.z * .12 * step(.9992, hash(vec2f(floor(pos.x / 3.), tick)));
-  // All of it over the animals alone: where there is none, the plain paper.
-  return vec4f(mix(back, c, step(.02, l)), 1.);
+  // All of it over the animals alone: where there is none, the plain paper. The wake goes out into it by degrees.
+  c = mix(back, c, select(step(.02, l), smoothstep(.01, .14, l), behind));
+  // The halo, between the marks and past the animal's edge; in the ink of that place, or the sea's colours. A hair of
+  // noise, under one step of the screen's, keeps so faint a slope from showing in bands.
+  let halo = textureSampleLevel(tH, sL, (p - vec2f(slide, 0.)) / (cs * u.grid.xy), 0.);
+  if (u.tone.z > 0. && halo.a > .002) {
+    var glow = u.ink.rgb * halo.a;
+    if (u.ink.w > 2.5) {
+      glow = ink * halo.a;
+    } else if (u.ink.w > 1.5) {
+      glow = stops(.3 + halo.a * .5) * halo.a;
+    } else if (u.ink.w > .5) {
+      glow = halo.rgb;
+    }
+    c += glow * u.tone.z * (1. - cover * .55) * lines + (hash(pos.xy) - .5) / 255.;
+  }
+  return vec4f(c, 1.);
 }

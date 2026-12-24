@@ -5,6 +5,9 @@
 /** What a cell is drawn as, in look.wgsl's order. */
 export const MODES = ['glyphs', 'dots', 'braille', 'dither', 'studs', 'tiles', 'specks'] as const
 
+/** Numbers in look.wgsl's `Look`. */
+export const LOOK_SIZE = 56
+
 export type Stops = [string, string, string, string]
 
 export type Look = {
@@ -30,10 +33,13 @@ export type Look = {
   contrast: number
   /** Cells less bright than this are left empty (0 to 1). */
   cut: number
+  /** The light round an animal, on the dark sea. */
   glow: number
   scanlines: number
   vignette: number
   shimmer: number
+  /** How bright a wake an animal leaves behind it, and how long it lasts (0: none). */
+  wake: number
   /** An old screen's bulging glass. */
   curve: number
   grain: number
@@ -44,19 +50,19 @@ export type Look = {
 
 /** What of a look is its shape, and what its colour: every key of a look is in one or the other. */
 export const SHAPE_KEYS = ['shape', 'mode', 'glyphs', 'cell', 'contrast', 'cut', 'drift'] as const
-export const COLOUR_KEYS = ['colour', 'ink', 'across', 'paper', 'under', 'flip', 'glow', 'scanlines', 'vignette', 'shimmer', 'curve', 'grain', 'flicker'] as const
+export const COLOUR_KEYS = ['colour', 'ink', 'across', 'paper', 'under', 'flip', 'glow', 'scanlines', 'vignette', 'shimmer', 'wake', 'curve', 'grain', 'flicker'] as const
 export type Shape = Pick<Look, (typeof SHAPE_KEYS)[number]>
 export type Colour = Pick<Look, (typeof COLOUR_KEYS)[number]>
 
 const rgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255]
 
 /**
- * Writes `look` into look.wgsl's `Look` (`L`, 48 numbers) for a canvas `w` by `h`, cells `cw` by `ch`, `cols` by
- * `rows` of them, and `count` glyphs. The ink, the paper and the glow change with the theme: they go into `K`
+ * Writes `look` into look.wgsl's `Look` (`L`, LOOK_SIZE numbers) for a canvas `w` by `h`, cells `cw` by `ch`, `cols` by
+ * `rows` of them, `count` glyphs, and a panel's cell `t`. The ink, the paper and the glow change with the theme: they go into `K`
  * (ink, paper, then 1 if they change places, 1 if the paper is the water, and the glow), for the player to mix as
  * the theme fades. Only on a change, never in a frame.
  */
-export function writeLook(L: Float32Array, K: Float32Array, look: Look, w: number, h: number, cw: number, ch: number, cols: number, rows: number, count: number): void {
+export function writeLook(L: Float32Array, K: Float32Array, look: Look, w: number, h: number, cw: number, ch: number, cols: number, rows: number, count: number, t: number): void {
   const stops = Array.isArray(look.ink) ? look.ink : undefined
   const one = stops === undefined && look.ink !== 'scene'
   L.set([w, h, cw, ch, cols, rows, count, MODES.indexOf(look.mode)], 0)
@@ -65,6 +71,10 @@ export function writeLook(L: Float32Array, K: Float32Array, look: Look, w: numbe
   ;(stops ?? ['#000000', '#555555', '#aaaaaa', '#ffffff']).forEach((s, i) => L.set([...rgb(s), 1], 16 + i * 4))
   L.set([look.scanlines, look.vignette, look.shimmer], 36)
   L.set([look.contrast, look.cut, 0, 0, look.curve, look.grain, look.flicker, look.drift], 40)
+  // How much of the wake is left, and how far it has slid, the player says every frame. The halo reaches as far
+  // whatever the cell: a little over two of the glyphs' cells (`t` pixels), taken in two strides each way.
+  const stride = 1.5 * t
+  L.set([look.wake, 0, 0, 0, stride / cw, stride / ch, 0, 0], 48)
   K.set([...(one ? rgb(look.ink as string) : [1, 1, 1]), ...(look.paper === 'water' ? [0, 0, 0] : rgb(look.paper)), look.flip ? 1 : 0, look.paper === 'water' ? 1 : 0, look.glow])
 }
 

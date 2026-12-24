@@ -1,7 +1,6 @@
 // Builds the WebGPU page as one file: dist/index.html, the script and its shaders inline, minified.
-// `node scripts/build-gpu.mjs`; prints the size, raw and compressed.
+// `bun scripts/build-gpu.mjs`; prints the size, raw and compressed.
 
-import { build } from 'esbuild'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { brotliCompressSync, gzipSync } from 'node:zlib'
 import { inlinePlugin } from './inline.mjs'
@@ -37,8 +36,8 @@ const debug = process.argv.includes('--debug')
 // Two scripts: the player alone (play.ts), which the site's Export copies into the file it makes, and the site
 // (site.ts: the panel, Export, the benchmark), which runs the player the page already has.
 const bundle = async entry => {
-  const out = await build({ entryPoints: [entry], bundle: true, minify: !debug, format: 'iife', target: 'es2022', write: false, legalComments: 'none', plugins: [wgsl, inlinePlugin] })
-  return out.outputFiles[0].text.replace(/<\/script/g, '<\\/script')
+  const out = await Bun.build({ entrypoints: [entry], minify: !debug, format: 'iife', target: 'browser', plugins: [wgsl, inlinePlugin] })
+  return (await out.outputs[0].text()).replace(/<\/script/g, '<\\/script')
 }
 const player = await bundle('src/gpu/play.ts')
 const site = await bundle('src/gpu/site.ts')

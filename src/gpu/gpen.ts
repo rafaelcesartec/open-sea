@@ -30,7 +30,8 @@ const STOPS = 12
 /** Floats an animal's paint takes: tint and caustics (4), the deep colour (4), pixel to sea (4). */
 export const BEAST = 12
 
-const VERTS = 1 << 20
+// The busiest frame measured, eight animals at 2560 by 1440, takes 62,000.
+const VERTS = 1 << 18
 const ITEMS = 1 << 14
 const TOL = 0.2
 
@@ -319,12 +320,20 @@ export class Path implements Shape {
         const r = Math.max(rx, ry) * k
         const dt = r > TOL ? 2 * Math.acos(1 - TOL / r) : Math.PI / 2
         const steps = Math.min(256, Math.max(8, Math.ceil(Math.abs(span) / dt)))
+        // Round by turning the last point by one step, not by a sine and a cosine for each: a frame has thousands of
+        // these, and at most 256 turns are nowhere near a pixel's error.
+        const cd = Math.cos(span / steps)
+        const sd = Math.sin(span / steps)
+        let ct = Math.cos(a0)
+        let st = Math.sin(a0)
         for (let j = 0; j <= steps; j += 1) {
-          const t = a0 + (span * j) / steps
-          this.px = k * (x + cr * rx * Math.cos(t) - sr * ry * Math.sin(t)) + tx
-          this.py = k * (y + sr * rx * Math.cos(t) + cr * ry * Math.sin(t)) + ty
+          this.px = k * (x + cr * rx * ct - sr * ry * st) + tx
+          this.py = k * (y + sr * rx * ct + cr * ry * st) + ty
           if (j === 0 && !this.open && !this.reopen()) this.mv()
           else this.put()
+          const c1 = ct * cd - st * sd
+          st = st * cd + ct * sd
+          ct = c1
         }
       }
     }

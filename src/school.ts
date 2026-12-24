@@ -1,12 +1,19 @@
 // A school of fish: many fish that move as one. The school itself (an Animal of plan 'school') is only where they mean
 // to go; each fish keeps to three rules with its near neighbours, as real schools do: not too close, the same way,
 // not too far. And above them all, one: clear of anything big. A fish that sees a body coming darts off at once; the
-// school bursts open round it and, once it has passed, the fish draw together again.
+// school bursts open round it and, once it has passed, the fish draw together again. The fright itself runs through
+// the school faster than the hunter does: each fish takes some of it from those beside it, a moment later.
 
 import { APART, KINDS, discsOf, fishDepth, middleOf, turnTo, type Animal, type Fish, type Point } from './sim.ts'
 
 /** Turning, in radians a second, at the most: quick, but a fish still swings through a turn. */
 const TURN = 7
+/** How a fish comes round: this much of the way still to go, a second; and this much more in full alarm. */
+const EASE = 6
+const DART = 14
+/** How much of its neighbours' alarm a fish takes on (under 1, or it would never die down), and how fast it calms. */
+const CAUGHT = 0.8
+const CALM = 1.1
 
 /** Moves the fish of school `s` on by `dt` seconds, among `animals`. */
 export function stepSchool(s: Animal, animals: Animal[], dt: number, random: () => number): void {
@@ -47,6 +54,7 @@ export function stepSchool(s: Animal, animals: Animal[], dt: number, random: () 
     let mx = 0
     let my = 0
     let m = 0
+    let caught = 0
     for (const g of fish) {
       if (g === f) continue
       const dx = g.x - f.x
@@ -60,6 +68,7 @@ export function stepSchool(s: Animal, animals: Animal[], dt: number, random: () 
       ax += g.vx
       ay += g.vy
       n += 1
+      if (g.alarm > caught) caught = g.alarm
       if (d2 > near * near || d2 === 0) continue
       const d = Math.sqrt(d2)
       sx -= (dx / d) * (1 - d / near)
@@ -105,17 +114,23 @@ export function stepSchool(s: Animal, animals: Animal[], dt: number, random: () 
       fear = Math.max(fear, push)
     }
 
-    // Turn toward that way, no faster than a fish can; speed up when afraid.
+    // The alarm, its own or caught from a neighbour: quick to come, slow to go.
+    const fright = Math.max(fear, caught * CAUGHT)
+    const alarm = fright > f.alarm ? f.alarm + (fright - f.alarm) * Math.min(1, dt * 14) : Math.max(fright, f.alarm - CALM * dt)
+    // Turn toward that way, no faster than a fish can, and easing in and out of the turn; speed up when afraid. Each
+    // fish beats and coasts to a time of its own, so the school slips and stretches as it goes.
     const heading = Math.atan2(f.vy, f.vx)
     const want = Math.atan2(wy, wx)
-    const turn = Math.max(-TURN * dt, Math.min(TURN * dt, turnTo(heading, want)))
-    const target = cruise * (1 + fear * (k.sprint - 1)) * (0.95 + random() * 0.1)
+    const round = Math.max(-TURN, Math.min(TURN, turnTo(heading, want) * (EASE + DART * alarm)))
+    const turn = (f.turn + (round - f.turn) * Math.min(1, dt * (40 + 30 * alarm))) * dt
+    const beat = 1 + 0.08 * Math.sin(f.swum / (bl * 1.7) + f.deep * 60)
+    const target = cruise * (1 + alarm * (k.sprint - 1)) * beat * (0.95 + random() * 0.1)
     const was = Math.hypot(f.vx, f.vy)
     const speed = was + (target - was) * Math.min(1, dt * (target > was ? 6 : 1.5))
     const h = heading + turn
     const vx = Math.cos(h) * speed
     const vy = Math.sin(h) * speed
-    return { x: f.x + vx * dt, y: f.y + vy * dt, vx, vy, swum: f.swum + speed * dt, turn: turn / dt, deep: f.deep }
+    return { x: f.x + vx * dt, y: f.y + vy * dt, vx, vy, swum: f.swum + speed * dt, turn: turn / dt, deep: f.deep, alarm }
   })
   s.fish = next
 }

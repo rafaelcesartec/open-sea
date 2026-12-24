@@ -4,17 +4,19 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --format=esm --target=es2020 --outfile=open-water.js",
+    "build": "bun build src/index.ts --format=esm --target=browser --outfile=open-water.js",
     "check": "tsc",
-    "test": "node --test",
-    "theme": "esbuild src/backdrop.ts --bundle --format=esm --target=es2020 --outfile=theme/hooks/backdrop.js",
-    "build:gpu": "node scripts/build-gpu.mjs",
-    "bench:gpu": "node scripts/bench.mjs",
-    "deploy:gpu": "node scripts/build-gpu.mjs && npx -y wrangler@4 deploy"
+    "test": "bun test --parallel --timeout 90000",
+    "theme": "bun build src/backdrop.ts --format=esm --target=browser --outfile=theme/hooks/backdrop.js",
+    "build:gpu": "bun scripts/build-gpu.mjs",
+    "bench:gpu": "bun scripts/bench.mjs",
+    "deploy:gpu": "bun scripts/build-gpu.mjs && bunx wrangler@4 deploy",
+    "app": "bun scripts/build-gpu.mjs && bun scripts/app.ts",
+    "app:compile": "bun scripts/build-gpu.mjs && bun compile --trim ./scripts/app.ts --outfile build/open-sea"
   },
   "devDependencies": {
+    "@types/bun": "1.5.0",
     "@types/node": "26.6.6",
-    "esbuild": "0.28.2",
     "typescript": "7.0.2"
   }
 }

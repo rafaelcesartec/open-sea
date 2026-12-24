@@ -12,17 +12,17 @@ import { Rec } from './rec.ts'
 
 // The drawings as the page gets them: built with their path calls written out (scripts/inline.mjs), so the test
 // checks that step too. Each source module is bundled on its own, sharing sim.ts and sea.ts with this test.
-const { build } = await import('esbuild')
-const { inlinePlugin } = (await import(new URL('../../../scripts/inline.mjs', import.meta.url).href)) as { inlinePlugin: import('esbuild').Plugin }
-const here = new URL('.', import.meta.url).pathname
-const bundled = await build({
-  stdin: { contents: `export { DRAW } from './all.ts'`, resolveDir: here, loader: 'ts' },
-  bundle: true, format: 'esm', write: false, plugins: [inlinePlugin], logLevel: 'silent',
-  external: ['../reference/sim.ts', '../sea.ts', '../kinds.ts', '../hyp.ts', '../pen.ts'],
-})
+const { inlinePlugin } = (await import(new URL('../../../scripts/inline.mjs', import.meta.url).href)) as { inlinePlugin: import('bun').BunPlugin }
+const shared: import('bun').BunPlugin = {
+  name: 'shared',
+  setup(b) {
+    b.onResolve({ filter: /^\.\.\// }, ({ path }) => ({ path: new URL(path, import.meta.url).pathname, external: true }))
+  },
+}
+const bundled = await Bun.build({ entrypoints: [new URL('./all.ts', import.meta.url).pathname], format: 'esm', target: 'bun', plugins: [shared, inlinePlugin] })
 const file = new URL('./.inlined.test-build.mjs', import.meta.url)
 const { writeFileSync, rmSync } = await import('node:fs')
-writeFileSync(file, bundled.outputFiles[0]!.text.replaceAll(/from "\.\.\/([\w./]+)"/g, (_, p: string) => `from "${new URL(`../${p}`, import.meta.url).href}"`))
+writeFileSync(file, await bundled.outputs[0]!.text())
 const DRAW = ((await import(file.href)) as { DRAW: typeof SOURCE }).DRAW
 rmSync(file)
 

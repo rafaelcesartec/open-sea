@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import * as orig from './reference/sim.ts'
-import { createSea, discsOf, fromFn, place, spineOf, stepSea, type Beast, type Sea } from './sea.ts'
+import { AHEAD, ahead, back, createSea, discsOf, fromFn, place, spineOf, stepSea, type Beast, type Sea } from './sea.ts'
 
 function seeded(seed: number): () => number {
   let a = seed
@@ -15,25 +15,28 @@ function same(o: orig.Animal, b: Beast, where: string): void {
   for (const f of fields) assert.equal(b[f], o[f], `${where}: ${f}`)
   assert.equal(b.toX, o.to.x, `${where}: to.x`)
   assert.equal(b.count, o.trail.length, `${where}: trail length`)
+  // Compared first, and asserted only where they differ: a message made for every point took most of the test's time.
   for (let i = 0; i < o.trail.length; i += 1) {
-    assert.equal(b.tx[(b.head + i) & ((1 << 14) - 1)], o.trail[i]!.x, `${where}: trail ${i}`)
+    const x = b.tx[(b.head + i) & ((1 << 14) - 1)]
+    if (x !== o.trail[i]!.x) assert.equal(x, o.trail[i]!.x, `${where}: trail ${i}`)
   }
   assert.equal(b.fishN, o.fish.length, `${where}: fish`)
   for (let i = 0; i < o.fish.length; i += 1) {
-    assert.equal(b.fish[i]!.x, o.fish[i]!.x, `${where}: fish ${i} x`)
-    assert.equal(b.fish[i]!.turn, o.fish[i]!.turn, `${where}: fish ${i} turn`)
+    const [f, g] = [b.fish[i]!, o.fish[i]!]
+    if (f.x !== g.x) assert.equal(f.x, g.x, `${where}: fish ${i} x`)
+    if (f.turn !== g.turn) assert.equal(f.turn, g.turn, `${where}: fish ${i} turn`)
   }
   const frames = orig.spineOf(o)
   const n = spineOf(b)
   assert.equal(n, frames.length, `${where}: spine`)
   for (let i = 0; i < n; i += 1) {
     const [p, q] = [frames[i]!, b.spine[i]!]
-    assert.ok(p.x === q.x && p.y === q.y && p.w === q.w && p.u === q.u && p.fx === q.fx, `${where}: frame ${i}`)
+    if (!(p.x === q.x && p.y === q.y && p.w === q.w && p.u === q.u && p.fx === q.fx)) assert.fail(`${where}: frame ${i}`)
   }
   const discs = orig.discsOf(o)
   const nd = discsOf(b)
   assert.equal(nd, discs.length, `${where}: discs`)
-  for (let i = 0; i < nd; i += 1) assert.ok(discs[i]!.x === b.discs[i * 3] && discs[i]!.r === b.discs[i * 3 + 2], `${where}: disc ${i}`)
+  for (let i = 0; i < nd; i += 1) if (!(discs[i]!.x === b.discs[i * 3] && discs[i]!.r === b.discs[i * 3 + 2])) assert.fail(`${where}: disc ${i}`)
 }
 
 function compare(a: orig.Sea, b: Sea, where: string): void {
@@ -84,6 +87,45 @@ test('a watched animal: the same as sim.ts', () => {
     }
     compare(a, b, `kind ${kind}`)
   }
+})
+
+test('drawing between two steps moves each animal on, and leaves the sea as it was', () => {
+  const [a, b] = [createSea(2400, 1350), createSea(2400, 1350)]
+  a.atOnce = b.atOnce = 8
+  const [ra, rb] = [fromFn(seeded(11)), fromFn(seeded(11))]
+  let nearest = 0
+  for (let i = 0; i < 3600; i += 1) {
+    stepSea(a, 1 / 60, 20, ra)
+    // The same sea, but drawn ahead at two places in every step.
+    for (const part of [0, 0.35, 0.999]) {
+      AHEAD[0] = part / 60
+      for (let j = 0; j < b.n; j += 1) {
+        const s = b.animals[j]!
+        const [x, y] = [s.x, s.y]
+        const n = spineOf(s)
+        ahead(s)
+        discsOf(s)
+        // It moves on, never far, and keeps its body.
+        const go = Math.hypot(s.x - x, s.y - y)
+        if (go > (s.speed / 60) * 2 || spineOf(s) < n) assert.fail(`step ${i} #${j} at ${part}: moved ${go}, ${spineOf(s)} frames of ${n}`)
+        nearest = Math.max(nearest, go)
+        back(s)
+      }
+    }
+    stepSea(b, 1 / 60, 20, rb)
+    assert.equal(b.n, a.n)
+    for (let j = 0; j < a.n; j += 1) {
+      const [p, q] = [a.animals[j]!, b.animals[j]!]
+      if (p.x !== q.x || p.y !== q.y || p.heading !== q.heading || p.swum !== q.swum || p.stroke !== q.stroke || p.count !== q.count) assert.fail(`step ${i} #${j}: not the same sea`)
+      for (let f = 0; f < p.fishN; f += 1) if (p.fish[f]!.x !== q.fish[f]!.x || p.fish[f]!.swum !== q.fish[f]!.swum) assert.fail(`step ${i} #${j}: fish ${f}`)
+      if (i % 50 === 0) {
+        const n = spineOf(p)
+        assert.equal(spineOf(q), n)
+        for (let f = 0; f < n; f += 1) if (p.spine[f]!.x !== q.spine[f]!.x) assert.fail(`step ${i} #${j}: frame ${f}`)
+      }
+    }
+  }
+  assert.ok(nearest > 0.5, 'nothing moved')
 })
 
 test('hyp is Math.hypot to the bit', async () => {

@@ -4,7 +4,7 @@
     {
       "name": "open-sea",
       "runtimeExecutable": "sh",
-      "runtimeArgs": ["-c", "npm run build:gpu && python3 -m http.server 8791 -d dist"],
+      "runtimeArgs": ["-c", "PORT=8791 bun run app --no-open"],
       "port": 8791
     },
     {

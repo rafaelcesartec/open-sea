@@ -106,7 +106,7 @@ const STEP = 10
 export type Point = { x: number; y: number }
 /** One fish of a school: where it is, its velocity, how far it has swum, how fast it is turning, and how far above
  * (negative) or below the school's depth it swims: a school is spread through depth, not on one surface. */
-export type Fish = Point & { vx: number; vy: number; swum: number; turn: number; deep: number }
+export type Fish = Point & { vx: number; vy: number; swum: number; turn: number; deep: number; alarm: number }
 export type Animal = {
   kind: number
   x: number
@@ -209,6 +209,8 @@ export function spineOf(a: Animal): Frame[] {
   const frames: Frame[] = []
   const phase = strokes(a)
   const spine = k.length * k.trunk
+  // The harder it swims the wider it sways: a sprint throws the whole tail, a glide hardly stirs it.
+  const effort = Math.max(0.75, Math.min(1.45, 0.6 + (0.4 * a.speed) / k.speed))
   let p: Point = a
   let i = 0
   let b = a.trail[0]
@@ -227,7 +229,7 @@ export function spineOf(a: Animal): Frame[] {
     const fy = (p.y - b.y) / span
     const u = behind / k.length
     // The wave runs down the body: each point a little later than the one ahead, wider toward the tail.
-    const sway = k.length * k.sway * Math.pow(u, 1.7) * Math.sin(2 * Math.PI * (phase - 0.75 * u))
+    const sway = k.length * k.sway * effort * Math.pow(u, 1.7) * Math.sin(2 * Math.PI * (phase - 0.75 * u))
     frames.push({ x: p.x - fx * into - fy * sway, y: p.y - fy * into + fx * sway, fx, fy, w: half(k, behind), u })
     into += STEP / 2
   }
@@ -303,7 +305,7 @@ function make(kind: number, x: number, y: number, heading: number, to: Point, ra
     for (let i = 0; i < 160; i += 1) {
       const back = Math.sqrt(random()) * 380
       const side = (random() - 0.5) * 320
-      a.fish.push({ x: x - Math.cos(heading) * back - Math.sin(heading) * side, y: y - Math.sin(heading) * back + Math.cos(heading) * side, vx: Math.cos(heading) * k.speed, vy: Math.sin(heading) * k.speed, swum: random() * 50, turn: 0, deep: (random() * 2 - 1) * 0.3 })
+      a.fish.push({ x: x - Math.cos(heading) * back - Math.sin(heading) * side, y: y - Math.sin(heading) * back + Math.cos(heading) * side, vx: Math.cos(heading) * k.speed, vy: Math.sin(heading) * k.speed, swum: random() * 50, turn: 0, deep: (random() * 2 - 1) * 0.3, alarm: 0 })
     }
   }
   return a

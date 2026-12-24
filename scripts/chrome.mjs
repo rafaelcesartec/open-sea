@@ -1,5 +1,5 @@
 // Drives a headless Chrome over the DevTools protocol, for the benchmark and screenshots: serves dist/, opens a page,
-// relays its console, and answers evaluate/screenshot. `node scripts/chrome.mjs <query> [out.png] [wait ms]`.
+// relays its console, and answers evaluate/screenshot. `bun scripts/chrome.mjs <query> [out.png] [wait ms]`.
 
 import { spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'

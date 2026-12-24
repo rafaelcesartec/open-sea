@@ -39,7 +39,7 @@ export function drawSchool(ctx: Pen, a: Beast, tile: number): void {
       ctx.stroke()
       continue
     }
-    const sway = Math.sin((2 * Math.PI * f.swum) / (k.speed * k.beat)) * L * 0.07
+    const sway = Math.sin((2 * Math.PI * f.swum) / (k.speed * k.beat)) * L * 0.07 * Math.min(1.7, 0.6 + (0.4 * speed) / k.speed)
     const w = L * 0.075
     const tail = L * 0.16
     ctx.beginPath()

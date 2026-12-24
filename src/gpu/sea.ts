@@ -100,7 +100,7 @@ export type Sea = {
   free: Beast[]
 }
 
-const fishOf = (): Fish => ({ x: 0.5, y: 0.5, vx: 0.5, vy: 0.5, swum: 0.5, turn: 0.5, deep: 0.5 })
+const fishOf = (): Fish => ({ x: 0.5, y: 0.5, vx: 0.5, vy: 0.5, swum: 0.5, turn: 0.5, deep: 0.5, alarm: 0.5 })
 
 function beast(): Beast {
   return {
@@ -173,6 +173,7 @@ export function spineOf(a: Beast): number {
   const k = KD[a.kind]!
   const phase = a.stroke
   const spine = k.length * k.trunk
+  const effort = Math.max(0.75, Math.min(1.45, 0.6 + (0.4 * a.speed) / k.speed))
   // The walk's state lives in an array, not in variables: V8's middle tier boxed every number a loop carried this way.
   const S = WALK
   S[0] = a.x
@@ -205,7 +206,7 @@ export function spineOf(a: Beast): number {
     const fx = (px - S[2]!) / span
     const fy = (py - S[3]!) / span
     const u = behind / k.length
-    const sway = k.length * k.sway * Math.pow(u, 1.7) * Math.sin(2 * Math.PI * (phase - 0.75 * u))
+    const sway = k.length * k.sway * effort * Math.pow(u, 1.7) * Math.sin(2 * Math.PI * (phase - 0.75 * u))
     const f = a.spine[n]!
     f.x = px - fx * into - fy * sway
     f.y = py - fy * into + fx * sway
@@ -357,6 +358,7 @@ function make(sea: Sea, kind: number, x: number, y: number, heading: number, toX
       f.swum = (random.next(), random.v) * 50
       f.turn = 0
       f.deep = ((random.next(), random.v) * 2 - 1) * 0.3
+      f.alarm = 0
     }
     a.fishN = FISH
   }
@@ -775,6 +777,10 @@ function chased(sea: Sea, prey: Beast): boolean {
 }
 
 const TURN = 7
+const EASE = 6
+const DART = 14
+const CAUGHT = 0.8
+const CALM = 1.1
 // The bodies a school keeps clear of: x, y, r, depth each.
 const threats = new Float64Array(4 * (MAX * (MOST_DISCS + 1)))
 
@@ -830,6 +836,7 @@ function stepSchool(s: Beast, sea: Sea, dt: number, random: Rand): void {
     let mx = 0
     let my = 0
     let m = 0
+    let caught = 0
     for (let gi = 0; gi < count; gi += 1) {
       const g = fish[gi]!
       if (g === f) continue
@@ -844,6 +851,7 @@ function stepSchool(s: Beast, sea: Sea, dt: number, random: Rand): void {
       ax += g.vx
       ay += g.vy
       n += 1
+      if (g.alarm > caught) caught = g.alarm
       if (d2 > near * near || d2 === 0) continue
       const d = Math.sqrt(d2)
       sx -= (dx / d) * (1 - d / near)
@@ -887,8 +895,12 @@ function stepSchool(s: Beast, sea: Sea, dt: number, random: Rand): void {
     }
     const heading = Math.atan2(f.vy, f.vx)
     const want = Math.atan2(wy, wx)
-    const turn = Math.max(-TURN * dt, Math.min(TURN * dt, (TT[0] = heading, TT[1] = want, turnT(), TT[2]!)))
-    const target = cruise * (1 + fear * (k.sprint - 1)) * (0.95 + (random.next(), random.v) * 0.1)
+    const fright = Math.max(fear, caught * CAUGHT)
+    const alarm = fright > f.alarm ? f.alarm + (fright - f.alarm) * Math.min(1, dt * 14) : Math.max(fright, f.alarm - CALM * dt)
+    const round = Math.max(-TURN, Math.min(TURN, (TT[0] = heading, TT[1] = want, turnT(), TT[2]!) * (EASE + DART * alarm)))
+    const turn = (f.turn + (round - f.turn) * Math.min(1, dt * (40 + 30 * alarm))) * dt
+    const beat = 1 + 0.08 * Math.sin(f.swum / (bl * 1.7) + f.deep * 60)
+    const target = cruise * (1 + alarm * (k.sprint - 1)) * beat * (0.95 + (random.next(), random.v) * 0.1)
     const was = (H[0] = f.vx, H[1] = f.vy, hypH(), H[2]!)
     const speed = was + (target - was) * Math.min(1, dt * (target > was ? 6 : 1.5))
     const h = heading + turn
@@ -902,8 +914,78 @@ function stepSchool(s: Beast, sea: Sea, dt: number, random: Rand): void {
     o.swum = f.swum + speed * dt
     o.turn = turn / dt
     o.deep = f.deep
+    o.alarm = alarm
   }
   s.next = fish
   s.fish = next
   s.ver += 1
+}
+
+/** How far on `ahead` takes an animal, in seconds; and what `back` puts back. */
+export const AHEAD = new Float64Array(1)
+const WAS = new Float64Array(5)
+let moved = 0
+
+/**
+ * An animal as it is AHEAD[0] seconds after the last step (less than a step), to be drawn there: on a screen faster
+ * than the sea's sixty steps a second, or a sea slowed down, every frame shows it a little further on. The move is
+ * `move`'s own, along the curve it is on, deciding nothing and drawing no random number; `back` must follow, and
+ * leaves the sea as it was, to the bit.
+ */
+export function ahead(a: Beast): void {
+  const dt = AHEAD[0]!
+  const k = KD[a.kind]!
+  const go = a.speed * dt * (1 + k.surge * Math.sin(2 * Math.PI * a.stroke))
+  // No way made: the head would be on the trail's newest point, and a spine cannot start there.
+  moved = go > 1e-6 ? 1 : 0
+  if (moved === 0) return
+  WAS[0] = a.x
+  WAS[1] = a.y
+  WAS[2] = a.heading
+  WAS[3] = a.swum
+  WAS[4] = a.stroke
+  a.head = (a.head - 1) & MASK
+  a.tx[a.head] = a.x
+  a.ty[a.head] = a.y
+  a.count += 1
+  a.heading += a.curve * go
+  a.x += Math.cos(a.heading) * go
+  a.y += Math.sin(a.heading) * go
+  a.swum += go
+  stroke(a)
+  // The fish in the set the next step writes over anyway.
+  const fish = a.fish
+  const next = a.next
+  for (let i = 0; i < a.fishN; i += 1) {
+    const f = fish[i]!
+    const o = next[i]!
+    o.x = f.x + f.vx * dt
+    o.y = f.y + f.vy * dt
+    o.vx = f.vx
+    o.vy = f.vy
+    o.swum = f.swum + (H[0] = f.vx, H[1] = f.vy, hypH(), H[2]!) * dt
+    o.turn = f.turn
+    o.deep = f.deep
+    o.alarm = f.alarm
+  }
+  a.fish = next
+  a.next = fish
+  a.ver += 1
+}
+
+/** The animal `ahead` was last called with, back where it was. */
+export function back(a: Beast): void {
+  if (moved === 0) return
+  moved = 0
+  a.x = WAS[0]!
+  a.y = WAS[1]!
+  a.heading = WAS[2]!
+  a.swum = WAS[3]!
+  a.stroke = WAS[4]!
+  a.head = (a.head + 1) & MASK
+  a.count -= 1
+  const fish = a.fish
+  a.fish = a.next
+  a.next = fish
+  a.ver += 1
 }

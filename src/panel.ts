@@ -68,7 +68,7 @@ const GROUPS: [string, Name[]][] = [
 ]
 const ORDER: Name[] = GROUPS.flatMap(([, names]) => names)
 /** What of a look the panel lets you tune: its key in the look, its name, and how far it goes. */
-const TUNE: [keyof Look, string, number][] = [['contrast', 'Contrast', 2], ['glow', 'Glow', 1], ['scanlines', 'Scanlines', 1], ['grain', 'Grain', 0.4]]
+const TUNE: [keyof Look, string, number][] = [['contrast', 'Contrast', 2], ['glow', 'Glow', 1], ['wake', 'Wake', 1], ['scanlines', 'Scanlines', 1], ['grain', 'Grain', 0.4]]
 /** A host narrower than this (CSS pixels) gets the sheet along the bottom, and the panel folded at first. */
 const NARROW = 640
 /** The panel's gap from the host's edges. */

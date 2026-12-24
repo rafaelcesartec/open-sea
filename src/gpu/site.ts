@@ -40,7 +40,7 @@ function load(): Settings {
   // of it. One saved before a look was a shape and a colour has no such names, and goes.
   const kept = settings.look ?? null
   const known = kept === null ? undefined : look(kept.shape, kept.colour)
-  settings.look = known === undefined || kept === null ? null : { ...known, contrast: number(kept.contrast, 0, 2, known.contrast), glow: number(kept.glow, 0, 1, known.glow), scanlines: number(kept.scanlines, 0, 1, known.scanlines), grain: number(kept.grain, 0, 0.4, known.grain) }
+  settings.look = known === undefined || kept === null ? null : { ...known, contrast: number(kept.contrast, 0, 2, known.contrast), glow: number(kept.glow, 0, 1, known.glow), wake: number(kept.wake, 0, 1, known.wake), scanlines: number(kept.scanlines, 0, 1, known.scanlines), grain: number(kept.grain, 0, 0.4, known.grain) }
   return settings
 }
 

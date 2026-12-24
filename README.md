@@ -45,7 +45,7 @@ The panel folds into a button. On a narrow screen it starts folded. Choices are 
 Open `index.html` through a server (modules do not load straight from a file):
 
 ```bash
-npx serve .   # or: bunx serve .
+bunx serve .
 ```
 
 On a site, all it takes is `open-water.js` and an element to fill:
@@ -128,7 +128,7 @@ The app takes as a background an SVG with no script, redrawn at most 10 times a 
 ### Develop
 
 ```bash
-npm run theme                       # builds theme/hooks/backdrop.js from src/backdrop.ts
+bun run theme                       # builds theme/hooks/backdrop.js from src/backdrop.ts
 claude --plugin-dir theme           # a session with the theme from this folder; or CLAUDE_CODE_PLUGIN_DIRS=theme
 ```
 
@@ -146,15 +146,17 @@ claude --plugin-dir theme           # a session with the theme from this folder;
 - `src/svg.ts`: a drawing context that writes SVG instead of painting, and joins several moments into one animated SVG.
 - `src/mosaic.ts`: the mosaic's tiles (the same as the page's) and the mosaic with no canvas.
 - `src/backdrop.ts`: the sea as the Claude app's background; `theme/` is the mod that uses it.
-- `src/gpu/`: the same sea on WebGPU, as one file (`npm run build:gpu`, into `dist/index.html`), with an Export button that writes it for another site, and looks over the smooth sea, each a shape (glyphs, braille, dots, studs, dither and more) in a colour (one tone or a gradient), to choose and tune before exporting. A port: a change to the simulation or the drawings is carried over as [src/gpu/README.md](src/gpu/README.md) says.
+- `src/gpu/`: the same sea on WebGPU, as one file (`bun run build:gpu`, into `dist/index.html`), with an Export button that writes it for another site, and looks over the smooth sea, each a shape (glyphs, braille, dots, studs, dither and more) in a colour (one tone or a gradient), to choose and tune before exporting. A port: a change to the simulation or the drawings is carried over as [src/gpu/README.md](src/gpu/README.md) says.
 
 Everything is TypeScript; the only JavaScript is what is built (`open-water.js` and `theme/hooks/backdrop.js`) and `theme/hooks/make-colors.js`, copied as it came from the Claude Code mod kit. It works the same with Node or Bun:
 
 ```bash
-npm install      # or: bun install
-npm run check    # checks the types (or: bun run check)
-npm test         # tests the simulation (or: bun test)
-npm run build    # builds open-water.js again (or: bun run build)
+bun install          # Bun 1.5 or later runs everything here
+bun run check        # checks the types
+bun run test         # tests the simulation and the WebGPU port
+bun run build        # builds open-water.js again
+bun run app          # builds the WebGPU page, serves it and opens it
+bun run app:compile  # the same as one program, build/open-sea (bun compile --trim)
 ```
 
 Imports carry the `.ts` extension, so Node runs the source straight, with no compiling.

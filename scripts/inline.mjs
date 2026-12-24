@@ -121,7 +121,7 @@ export function inline(src) {
   return out + '\n// eslint-disable-next-line\nlet _q: { cmd: Float64Array; cn: number; dirty: boolean }, _c: Float64Array, _i: number\n'
 }
 
-/** For esbuild: the drawings, inlined. */
+/** For Bun.build: the drawings, inlined. */
 export const inlinePlugin = {
   name: 'inline-draw',
   setup(b) {

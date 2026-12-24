@@ -1,3 +1,5 @@
 # The theme has its own test, run by the engine: claude plugin test theme
 [test]
 root = "src"
+# The port follows V8's arithmetic to the bit; Bun's engine differs from it in Math.hypot.
+preload = ["./scripts/v8-hypot.ts"]

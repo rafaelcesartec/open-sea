@@ -6,12 +6,17 @@
 // deep enough to blur are drawn into an atlas, smaller the more they blur, and blurred there (two passes); then the
 // sea in one MSAA pass: the water, each animal in order, deepest first, a blurred one laid from the atlas.
 //
-// A look (look.wgsl): the smooth sea goes into a texture instead of the screen, then two more passes: each cell's
-// colour into a small target, and the screen from both.
+// A look (look.wgsl): the smooth sea goes into a texture instead of the screen, only as fine as the cells it will be
+// seen through need (the player says how fine), then three more passes: each cell's colour into a small target; the
+// light round the animals and behind them, as small; and the screen from those.
+//
+// Targets are kept only while something draws into them, and those that never leave a pass (the multisampled ones,
+// the stencils) take no memory where the browser and the GPU allow it (TRANSIENT_ATTACHMENT).
 //
 // Every descriptor and array a frame needs is made here once; a frame only fills them.
 
 import { BEAST, COVER, GRAD, GpuPen, OP_CLIP, OP_COVER, OP_FILL, OP_QUAD, OP_RESET, OP_SCISSOR, OP_STROKE, Ops } from './gpen.ts'
+import { LOOK_SIZE } from './look.ts'
 import LOOK from './look.wgsl'
 import CODE from './sea.wgsl'
 
@@ -21,6 +26,11 @@ const SAMPLES = 4
 // The usage flags as numbers (GPUBufferUsage, GPUTextureUsage, GPUShaderStage: the spec's values), shorter than the names.
 /** Benchmarks keep this many frames' GPU times: two minutes at 60 a second, and some. */
 export const TIMED = 8192
+
+/** A target that is drawn into and gone when its pass ends (RENDER_ATTACHMENT, and TRANSIENT_ATTACHMENT where there is
+ * one): on a GPU that draws in tiles it never needs memory of its own. */
+const PASSING = 16 | ((globalThis as unknown as { GPUTextureUsage?: Record<string, number> }).GPUTextureUsage?.['TRANSIENT_ATTACHMENT'] ?? 0)
+const stencilOf = (t: GPUTexture): GPURenderPassDepthStencilAttachment => ({ view: t.createView(), stencilLoadOp: 'clear', stencilStoreOp: 'discard', stencilClearValue: 0x80 })
 
 type Set5 = { fill: GPURenderPipeline; stroke: GPURenderPipeline; cover: GPURenderPipeline; clip: GPURenderPipeline; reset: GPURenderPipeline }
 
@@ -41,7 +51,7 @@ export class Gfx {
   clock = 0
   surface = true
   /** The look's settings (see `Look` in look.wgsl), written by look.ts; its seconds are filled in here. */
-  readonly look = new Float32Array(48)
+  readonly look = new Float32Array(LOOK_SIZE)
   /** GPU times: the start and end of each timed frame, in nanoseconds, read back by `times()`. */
   readonly timed: boolean
   frames = 0
@@ -65,14 +75,16 @@ export class Gfx {
   private blur!: GPURenderPipeline
   private mosaic!: GPURenderPipeline
   private cellsPipe!: GPURenderPipeline
+  private lightPipe!: GPURenderPipeline
   private lookPipe!: GPURenderPipeline
   private net: GPUTexture
   private linear: GPUSampler
   private nearest: GPUSampler
   private clamped: GPUSampler
   // Targets, made by `resize`.
-  private width = 0
-  private height = 0
+  /** The size of what the sea is drawn into: the canvas, or less under a look. */
+  width = 0
+  height = 0
   private mainMS?: GPUTexture
   private mainStencil?: GPUTexture
   private lowMS?: GPUTexture
@@ -80,10 +92,10 @@ export class Gfx {
   private deepMS?: GPUTexture
   private deepTex?: GPUTexture
   private lowStencil?: GPUTexture
-  private atlasMS: GPUTexture
-  private atlasA: GPUTexture
-  private atlasB: GPUTexture
-  private atlasStencil: GPUTexture
+  private atlasMS?: GPUTexture
+  private atlasA?: GPUTexture
+  private atlasB?: GPUTexture
+  private atlasStencil?: GPUTexture
   private glyphTex?: GPUTexture
   private dashTex?: GPUTexture
   // A look's: the sea as drawn, its cells, its glyphs. `sceneView` set: a look is on.
@@ -92,19 +104,27 @@ export class Gfx {
   private lookGlyphs?: GPUTexture
   private sceneView?: GPUTextureView
   private bgCells?: GPUBindGroup
-  private bgLook?: GPUBindGroup
   private cellsPass?: GPURenderPassDescriptor
+  // The light: the wake, drawn from the last frame's, so there are two that take turns, and the halo. `lit`: which
+  // of the two holds the last frame's; `cold`: neither does.
+  private wakeTex: GPUTexture[] = []
+  private haloTex?: GPUTexture
+  private bgLight: GPUBindGroup[] = []
+  private bgLook: GPUBindGroup[] = []
+  private lightPass: GPURenderPassDescriptor[] = []
+  private lit = 0
+  private cold = true
   private bgMain!: GPUBindGroup
   private bgMainNearest!: GPUBindGroup
-  private bgBlurH!: GPUBindGroup
-  private bgBlurV!: GPUBindGroup
+  private bgBlurH?: GPUBindGroup
+  private bgBlurV?: GPUBindGroup
   private bgWater?: GPUBindGroup
   // Descriptors, made once and filled each frame.
   private lowPass?: GPURenderPassDescriptor
   private finalPass: GPURenderPassDescriptor
-  private atlasPass: GPURenderPassDescriptor
-  private blurHPass: GPURenderPassDescriptor
-  private blurVPass: GPURenderPassDescriptor
+  private atlasPass?: GPURenderPassDescriptor
+  private blurHPass?: GPURenderPassDescriptor
+  private blurVPass?: GPURenderPassDescriptor
   private mainPass?: GPURenderPassDescriptor
   private finalColour: GPURenderPassColorAttachment
   private mainColour?: GPURenderPassColorAttachment
@@ -165,26 +185,16 @@ export class Gfx {
         { binding: 2, visibility: F, texture: {} },
         { binding: 3, visibility: F, texture: {} },
         { binding: 4, visibility: F, sampler: {} },
+        { binding: 5, visibility: F, texture: {} },
+        { binding: 6, visibility: F, texture: {} },
       ],
     })
     this.clamped = d.createSampler({ magFilter: 'linear', minFilter: 'linear' })
     this.linear = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' })
     this.nearest = d.createSampler({ magFilter: 'nearest', minFilter: 'nearest', addressModeU: 'repeat', addressModeV: 'repeat' })
     this.net = this.netTexture()
-    const tex = (w: number, h: number, format: GPUTextureFormat, ms: boolean, bind = true): GPUTexture =>
-      d.createTexture({ size: [w, h], format, sampleCount: ms ? SAMPLES : 1, usage: 16 | (bind ? 4 : 0) })
-    this.atlasMS = tex(ATLAS_W, ATLAS_H, 'rgba8unorm', true, false)
-    this.atlasA = tex(ATLAS_W, ATLAS_H, 'rgba8unorm', false)
-    this.atlasB = tex(ATLAS_W, ATLAS_H, 'rgba8unorm', false)
-    this.atlasStencil = tex(ATLAS_W, ATLAS_H, 'stencil8', true, false)
     this.pipelines()
-
-    const stencil = (view: GPUTextureView): GPURenderPassDepthStencilAttachment => ({ view, stencilLoadOp: 'clear', stencilStoreOp: 'discard', stencilClearValue: 0x80 })
-    const clear = { r: 0, g: 0, b: 0, a: 0 }
-    this.atlasPass = { colorAttachments: [{ view: this.atlasMS.createView(), resolveTarget: this.atlasA.createView(), loadOp: 'clear', storeOp: 'discard', clearValue: clear }], depthStencilAttachment: stencil(this.atlasStencil.createView()) }
-    this.blurHPass = { colorAttachments: [{ view: this.atlasB.createView(), loadOp: 'clear', storeOp: 'store', clearValue: clear }] }
-    this.blurVPass = { colorAttachments: [{ view: this.atlasA.createView(), loadOp: 'load', storeOp: 'store' }] }
-    this.finalColour = { view: undefined as unknown as GPUTextureView, loadOp: 'clear', storeOp: 'store', clearValue: clear }
+    this.finalColour = { view: undefined as unknown as GPUTextureView, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } }
     this.finalPass = { colorAttachments: [this.finalColour] }
 
     if (this.timed) {
@@ -194,6 +204,26 @@ export class Gfx {
       this.stampLast = { querySet: this.query, endOfPassWriteIndex: 1 }
       this.stampBoth = { querySet: this.query, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 }
     }
+  }
+
+  /** The blur's atlas, there only while the sea is drawn smooth: the mosaic and the looks blur nothing. */
+  private atlasTargets(on: boolean): void {
+    if (on === (this.atlasA !== undefined)) return
+    if (!on) {
+      for (const t of [this.atlasMS, this.atlasA, this.atlasB, this.atlasStencil]) t?.destroy()
+      this.atlasMS = this.atlasA = this.atlasB = this.atlasStencil = undefined
+      this.atlasPass = this.blurHPass = this.blurVPass = undefined
+      return
+    }
+    const tex = (format: GPUTextureFormat, ms: boolean): GPUTexture => this.device.createTexture({ size: [ATLAS_W, ATLAS_H], format, sampleCount: ms ? SAMPLES : 1, usage: ms ? PASSING : 16 | 4 })
+    this.atlasMS = tex('rgba8unorm', true)
+    this.atlasA = tex('rgba8unorm', false)
+    this.atlasB = tex('rgba8unorm', false)
+    this.atlasStencil = tex('stencil8', true)
+    const clear = { r: 0, g: 0, b: 0, a: 0 }
+    this.atlasPass = { colorAttachments: [{ view: this.atlasMS.createView(), resolveTarget: this.atlasA.createView(), loadOp: 'clear', storeOp: 'discard', clearValue: clear }], depthStencilAttachment: stencilOf(this.atlasStencil) }
+    this.blurHPass = { colorAttachments: [{ view: this.atlasB.createView(), loadOp: 'clear', storeOp: 'store', clearValue: clear }] }
+    this.blurVPass = { colorAttachments: [{ view: this.atlasA.createView(), loadOp: 'load', storeOp: 'store' }] }
   }
 
   /** index.ts's caustic net: bright where two cells meet, wavering, tiling; 128 pixels a side, one a sea unit. */
@@ -278,9 +308,10 @@ export class Gfx {
     this.mosaic = make([this.format], false, 'vsFull', 'fsMosaic', null, true, false, l1)
     const look = d.createShaderModule({ code: LOOK })
     const l2 = d.createPipelineLayout({ bindGroupLayouts: [this.layout2] })
-    const full = (format: GPUTextureFormat, entryPoint: string): GPURenderPipeline =>
-      d.createRenderPipeline({ layout: l2, vertex: { module: look, entryPoint: 'vsLook' }, fragment: { module: look, entryPoint, targets: [{ format }] }, primitive: { topology: 'triangle-list' } })
+    const full = (format: GPUTextureFormat, entryPoint: string, targets = 1): GPURenderPipeline =>
+      d.createRenderPipeline({ layout: l2, vertex: { module: look, entryPoint: 'vsLook' }, fragment: { module: look, entryPoint, targets: Array.from({ length: targets }, () => ({ format })) }, primitive: { topology: 'triangle-list' } })
     this.cellsPipe = full('rgba8unorm', 'fsCells')
+    this.lightPipe = full('rgba16float', 'fsLight', 2)
     this.lookPipe = full(this.format, 'fsLook')
   }
 
@@ -302,21 +333,32 @@ export class Gfx {
 
   /**
    * New targets for a screen `width` by `height` and a mosaic of `cols` by `rows` tiles (`mosaic` false: smooth),
-   * and the mosaic's glyphs and dashes. With `look` (smooth only): its cells across and down, and its glyphs.
+   * and the mosaic's glyphs and dashes. With `look` (smooth only): its cells across and down, its glyphs, and the
+   * size the sea under it is drawn at.
    * Only on a change of size or of settings, never in a frame.
    */
-  resize(width: number, height: number, mosaic: boolean, cols: number, rows: number, glyphs: OffscreenCanvas | HTMLCanvasElement, dashes: Uint8Array, table: Float32Array, look?: { cols: number; rows: number; glyphs: HTMLCanvasElement }): void {
+  resize(width: number, height: number, mosaic: boolean, cols: number, rows: number, glyphs: OffscreenCanvas | HTMLCanvasElement, dashes: Uint8Array, table: Float32Array, look?: { cols: number; rows: number; glyphs: HTMLCanvasElement; width: number; height: number }): void {
     const d = this.device
-    for (const t of [this.mainMS, this.mainStencil, this.lowMS, this.lowTex, this.deepMS, this.deepTex, this.lowStencil, this.glyphTex, this.dashTex, this.sceneTex, this.cellTex, this.lookGlyphs]) t?.destroy()
-    this.mainMS = this.mainStencil = this.lowMS = this.lowTex = this.deepMS = this.deepTex = this.lowStencil = this.sceneTex = this.cellTex = this.lookGlyphs = undefined
+    for (const t of [this.mainMS, this.mainStencil, this.lowMS, this.lowTex, this.deepMS, this.deepTex, this.lowStencil, this.glyphTex, this.dashTex, this.sceneTex, this.cellTex, this.lookGlyphs, this.haloTex, ...this.wakeTex]) t?.destroy()
+    this.mainMS = this.mainStencil = this.lowMS = this.lowTex = this.deepMS = this.deepTex = this.lowStencil = this.sceneTex = this.cellTex = this.lookGlyphs = this.haloTex = undefined
     this.sceneView = undefined
+    this.wakeTex = []
+    this.cold = true
+    this.atlasTargets(!mosaic && look === undefined)
     if (look !== undefined) {
+      width = look.width
+      height = look.height
       this.sceneTex = d.createTexture({ size: [width, height], format: this.format, usage: 16 | 4 })
       this.cellTex = d.createTexture({ size: [look.cols, look.rows], format: 'rgba8unorm', usage: 16 | 4 })
       this.lookGlyphs = d.createTexture({ size: [look.glyphs.width, look.glyphs.height], format: 'rgba8unorm', usage: 4 | 2 | 16 })
       d.queue.copyExternalImageToTexture({ source: look.glyphs }, { texture: this.lookGlyphs }, [look.glyphs.width, look.glyphs.height])
       this.sceneView = this.sceneTex.createView()
-      const group = (cells: GPUTextureView): GPUBindGroup =>
+      const small = (): GPUTexture => d.createTexture({ size: [look.cols, look.rows], format: 'rgba16float', usage: 16 | 4 })
+      this.wakeTex = [small(), small()]
+      this.haloTex = small()
+      const [wake0, wake1, halo] = [this.wakeTex[0]!.createView(), this.wakeTex[1]!.createView(), this.haloTex.createView()]
+      const cellView = this.cellTex.createView()
+      const group = (cells: GPUTextureView, wake: GPUTextureView, light: GPUTextureView): GPUBindGroup =>
         d.createBindGroup({
           layout: this.layout2,
           entries: [
@@ -325,38 +367,42 @@ export class Gfx {
             { binding: 2, resource: cells },
             { binding: 3, resource: this.lookGlyphs!.createView() },
             { binding: 4, resource: this.clamped },
+            { binding: 5, resource: wake },
+            { binding: 6, resource: light },
           ],
         })
-      // The cells' pass reads the sea in the cells' place: what a pass draws into, it cannot also read.
-      this.bgCells = group(this.sceneView)
-      this.bgLook = group(this.cellTex.createView())
-      this.cellsPass = { colorAttachments: [{ view: this.cellTex.createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] }
+      // What a pass draws into, it cannot also read: the sea stands in its place there.
+      const scene = this.sceneView
+      this.bgCells = group(scene, scene, scene)
+      this.bgLight = [group(cellView, wake1, scene), group(cellView, wake0, scene)]
+      this.bgLook = [group(cellView, wake0, halo), group(cellView, wake1, halo)]
+      const into = (view: GPUTextureView): GPURenderPassColorAttachment => ({ view, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 0 } })
+      this.lightPass = [{ colorAttachments: [into(wake0), into(halo)] }, { colorAttachments: [into(wake1), into(halo)] }]
+      this.cellsPass = { colorAttachments: [{ view: cellView, loadOp: 'clear', storeOp: 'store', clearValue: { r: 0, g: 0, b: 0, a: 1 } }] }
     }
     this.width = width
     this.height = height
-    const usage = 16
-    const stencil = (view: GPUTextureView): GPURenderPassDepthStencilAttachment => ({ view, stencilLoadOp: 'clear', stencilStoreOp: 'discard', stencilClearValue: 0x80 })
     if (mosaic) {
       const [w, h] = [Math.max(1, cols * 2), Math.max(1, rows * 2)]
-      this.lowMS = d.createTexture({ size: [w, h], format: 'rgba8unorm', sampleCount: SAMPLES, usage })
-      this.deepMS = d.createTexture({ size: [w, h], format: 'rg8unorm', sampleCount: SAMPLES, usage })
-      this.lowStencil = d.createTexture({ size: [w, h], format: 'stencil8', sampleCount: SAMPLES, usage })
-      this.lowTex = d.createTexture({ size: [w, h], format: 'rgba8unorm', usage: usage | 4 })
-      this.deepTex = d.createTexture({ size: [w, h], format: 'rg8unorm', usage: usage | 4 })
+      this.lowMS = d.createTexture({ size: [w, h], format: 'rgba8unorm', sampleCount: SAMPLES, usage: PASSING })
+      this.deepMS = d.createTexture({ size: [w, h], format: 'rg8unorm', sampleCount: SAMPLES, usage: PASSING })
+      this.lowStencil = d.createTexture({ size: [w, h], format: 'stencil8', sampleCount: SAMPLES, usage: PASSING })
+      this.lowTex = d.createTexture({ size: [w, h], format: 'rgba8unorm', usage: 16 | 4 })
+      this.deepTex = d.createTexture({ size: [w, h], format: 'rg8unorm', usage: 16 | 4 })
       const clear = { r: 0, g: 0, b: 0, a: 0 }
       this.lowPass = {
         colorAttachments: [
           { view: this.lowMS.createView(), resolveTarget: this.lowTex.createView(), loadOp: 'clear', storeOp: 'discard', clearValue: clear },
           { view: this.deepMS.createView(), resolveTarget: this.deepTex.createView(), loadOp: 'clear', storeOp: 'discard', clearValue: clear },
         ],
-        depthStencilAttachment: stencil(this.lowStencil.createView()),
+        depthStencilAttachment: stencilOf(this.lowStencil),
       }
       this.setPass(2, w, h)
     } else {
-      this.mainMS = d.createTexture({ size: [width, height], format: this.format, sampleCount: SAMPLES, usage })
-      this.mainStencil = d.createTexture({ size: [width, height], format: 'stencil8', sampleCount: SAMPLES, usage })
+      this.mainMS = d.createTexture({ size: [width, height], format: this.format, sampleCount: SAMPLES, usage: PASSING })
+      this.mainStencil = d.createTexture({ size: [width, height], format: 'stencil8', sampleCount: SAMPLES, usage: PASSING })
       this.mainColour = { view: this.mainMS.createView(), resolveTarget: undefined, loadOp: 'clear', storeOp: 'discard', clearValue: { r: 0, g: 0, b: 0, a: 1 } }
-      this.mainPass = { colorAttachments: [this.mainColour], depthStencilAttachment: stencil(this.mainStencil.createView()) }
+      this.mainPass = { colorAttachments: [this.mainColour], depthStencilAttachment: stencilOf(this.mainStencil) }
     }
     this.setPass(0, width, height)
     this.setPass(1, ATLAS_W, ATLAS_H)
@@ -367,16 +413,17 @@ export class Gfx {
     this.dashTex = d.createTexture({ size: [dw, dh], format: 'r8unorm', usage: 4 | 2 })
     d.queue.writeTexture({ texture: this.dashTex }, dashes, { bytesPerRow: dw }, [dw, dh])
     d.queue.writeBuffer(this.tbuf, 0, table)
-    this.bgMain = this.group(this.atlasA, this.linear)
-    this.bgMainNearest = this.group(this.atlasA, this.nearest)
-    this.bgBlurH = this.group(this.atlasA, this.linear)
-    this.bgBlurV = this.group(this.atlasB, this.linear)
+    // With no atlas, anything stands in its place: nothing reads it.
+    this.bgMain = this.group(this.atlasA ?? this.net, this.linear)
+    this.bgMainNearest = this.group(this.net, this.nearest)
+    this.bgBlurH = this.atlasA && this.group(this.atlasA, this.linear)
+    this.bgBlurV = this.atlasB && this.group(this.atlasB, this.linear)
     this.bgWater = d.createBindGroup({
       layout: this.layout1,
       entries: [
         { binding: 0, resource: { buffer: this.wbuf } },
-        { binding: 1, resource: (this.lowTex ?? this.atlasA).createView() },
-        { binding: 2, resource: (this.deepTex ?? this.atlasA).createView() },
+        { binding: 1, resource: (this.lowTex ?? this.net).createView() },
+        { binding: 2, resource: (this.deepTex ?? this.net).createView() },
         { binding: 3, resource: this.glyphTex.createView() },
         { binding: 4, resource: this.dashTex.createView() },
         { binding: 5, resource: { buffer: this.tbuf } },
@@ -404,8 +451,13 @@ export class Gfx {
     d.queue.writeBuffer(this.ubuf, 0, this.passU)
     d.queue.writeBuffer(this.wbuf, 0, this.water)
     const scene = this.sceneView
+    let lighting = false
     if (scene !== undefined) {
       this.look[39] = this.clock
+      // No halo and no wake: nothing to work out. The wake left from before is not picked up again later.
+      lighting = this.look[42]! > 0 || this.look[48]! > 0
+      if (this.cold) this.look[49] = 0
+      this.cold = !lighting
       d.queue.writeBuffer(this.lbuf, 0, this.look)
     }
 
@@ -425,16 +477,16 @@ export class Gfx {
       q.draw(3)
       q.end()
     } else if (this.mainPass !== undefined && this.mainColour !== undefined) {
-      if (this.atlasOps.n > 0) {
+      if (this.atlasOps.n > 0 && this.atlasPass !== undefined) {
         const p = enc.beginRenderPass(this.stamp(this.atlasPass, false))
         // Bound with the other half of the atlas as its source: the half it draws into cannot be read in the same pass.
-        this.play(p, this.atlasOps, this.atlas, 1, this.bgBlurV)
+        this.play(p, this.atlasOps, this.atlas, 1, this.bgBlurV!)
         p.end()
-        const h = enc.beginRenderPass(this.stamp(this.blurHPass, false))
-        this.play(h, this.blurOps, this.atlas, 1, this.bgBlurH)
+        const h = enc.beginRenderPass(this.stamp(this.blurHPass!, false))
+        this.play(h, this.blurOps, this.atlas, 1, this.bgBlurH!)
         h.end()
-        const v = enc.beginRenderPass(this.stamp(this.blurVPass, false))
-        this.play(v, this.blur2Ops, this.atlas, 1, this.bgBlurV)
+        const v = enc.beginRenderPass(this.stamp(this.blurVPass!, false))
+        this.play(v, this.blur2Ops, this.atlas, 1, this.bgBlurV!)
         v.end()
       }
       this.mainColour.resolveTarget = scene ?? view
@@ -442,8 +494,11 @@ export class Gfx {
       this.clearColour.r = water[0]
       this.clearColour.g = water[1]
       this.clearColour.b = water[2]
+      // Under a look the water is laid down as nothing there, in its colour: the alpha left is how much of an animal
+      // covers a place. Its specks are left out too: a look has no marks in the water.
+      this.clearColour.a = scene === undefined ? 1 : 0
       const p = enc.beginRenderPass(this.stamp(this.mainPass, scene === undefined))
-      if (watching) {
+      if (watching && scene === undefined) {
         p.setPipeline(this.waterPipe)
         this.offsets[0] = 0
         p.setBindGroup(0, this.bgMain, this.offsets, 0, 1)
@@ -458,10 +513,18 @@ export class Gfx {
         c.setBindGroup(0, this.bgCells!)
         c.draw(3)
         c.end()
+        if (lighting) {
+          this.lit = 1 - this.lit
+          const l = enc.beginRenderPass(this.stamp(this.lightPass[this.lit]!, false))
+          l.setPipeline(this.lightPipe)
+          l.setBindGroup(0, this.bgLight[this.lit]!)
+          l.draw(3)
+          l.end()
+        }
         this.finalColour.view = view
         const q = enc.beginRenderPass(this.stamp(this.finalPass, true))
         q.setPipeline(this.lookPipe)
-        q.setBindGroup(0, this.bgLook!)
+        q.setBindGroup(0, this.bgLook[this.lit]!)
         q.draw(3)
         q.end()
       }

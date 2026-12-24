@@ -11,7 +11,7 @@ import { DRAW } from './draw/all.ts'
 import { ATLAS_H, ATLAS_W, Gfx } from './gfx.ts'
 import { OP_QUAD, OP_SCISSOR, Ops } from './gpen.ts'
 import { lookAtlas, writeLook } from './look.ts'
-import { M, createSea, fromFn, discsOf, middleOf, place, shift, spineOf, stepSea, type Beast, type Rand, type Sea } from './sea.ts'
+import { AHEAD, M, ahead, back, createSea, fromFn, discsOf, middleOf, place, shift, spineOf, stepSea, type Beast, type Rand, type Sea } from './sea.ts'
 
 void CLEAR
 const FADE = 0.8
@@ -103,7 +103,7 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
   let sea!: Sea
   // Numbers that change every frame live in this object: a closure's variable would box each new value.
   // light: how far the water is from the dark theme to the light one (0 to 1, eased when used); lightTo: where it goes.
-  const V = { clock: 0, vl: 0, vt: 0, vs: 1, camZoom: 0, camX: 0, camY: 0, last: performance.now(), owed: 0, light: 0, lightTo: 0 }
+  const V = { clock: 0, vl: 0, vt: 0, vs: 1, camZoom: 0, camX: 0, camY: 0, last: performance.now(), painted: 0, owed: 0, light: 0, lightTo: 0 }
   let scale = 1
   let cols = 0
   let rows = 0
@@ -112,6 +112,10 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
   // How far the deep go to the water's colour, and how blurred: FADE and BLUR, but for a look (LOOK_FADE, sharp).
   let fade = FADE
   let soft = BLUR
+  // The sea under a look is drawn smaller: this many of its pixels to one of the canvas's (1: no look).
+  let fine = 1
+  // The view the last frame was drawn from (left, top, scale) and its time: how far the wake has slid, and faded.
+  const LAST = new Float64Array(4)
   // The look's ink, paper and glow, which change with the theme (see writeLook).
   const LK = new Float32Array(9)
   let watch: { sea: Sea; kind: Kind; view: number; x: number; y: number } | undefined
@@ -222,13 +226,18 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
       const y = Math.floor(rand() * rows)
       dashes[y * cols + x] = Math.min(255, dashes[y * cols + x]! + 1)
     }
-    let cells: { cols: number; rows: number; glyphs: HTMLCanvasElement } | undefined
+    let cells: { cols: number; rows: number; glyphs: HTMLCanvasElement; width: number; height: number } | undefined
+    fine = 1
     if (look !== null) {
       const cw = Math.max(2, Math.round(t * look.cell[0]))
       const ch = Math.max(2, Math.round(t * look.cell[1]))
       const atlas = lookAtlas(look, cw, ch)
-      cells = { cols: Math.ceil(canvas.width / cw), rows: Math.ceil(canvas.height / ch), glyphs: atlas.picture }
-      writeLook(gfx.look, LK, look, canvas.width, canvas.height, cw, ch, cells.cols, cells.rows, atlas.count)
+      // A cell takes the mean of what is under it, so four pixels across it, each of four samples, say as much as all
+      // of the canvas's would.
+      const width = Math.min(canvas.width, Math.ceil((canvas.width * 4) / Math.min(cw, ch)))
+      fine = width / canvas.width
+      cells = { cols: Math.ceil(canvas.width / cw), rows: Math.ceil(canvas.height / ch), glyphs: atlas.picture, width, height: Math.max(1, Math.round(canvas.height * fine)) }
+      writeLook(gfx.look, LK, look, canvas.width, canvas.height, cw, ch, cells.cols, cells.rows, atlas.count, t)
     }
     gfx.resize(canvas.width, canvas.height, mosaic, cols, rows, glyphs, dashes, table, cells)
     const w = gfx.water
@@ -274,7 +283,22 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
     L[42] = LK[8]! * (1 - k)
   }
 
-  // The view, as index.ts's `view()`: from where, at what scale.
+  /** The wake since the last frame: how much of it is left, and how many cells it has slid with the view. */
+  function wake(): void {
+    const L = gfx.look
+    const now = V.clock + V.owed
+    const past = now - LAST[3]!
+    // It lasts a second or two, the longer the brighter. A view that zoomed, or a sea started again, has none yet.
+    L[49] = V.vs === LAST[2] && past >= 0 ? Math.exp(-past / (0.5 + 1.3 * L[48]!)) : 0
+    L[50] = ((V.vl - LAST[0]!) * V.vs) / fine / L[2]!
+    L[51] = ((V.vt - LAST[1]!) * V.vs) / fine / L[3]!
+    LAST[0] = V.vl
+    LAST[1] = V.vt
+    LAST[2] = V.vs
+    LAST[3] = now
+  }
+
+  // The view, as index.ts's `view()`: from where, at what scale (of the target's pixels: `fine`).
   /** Bench: a camera of its own over the open sea, at (cx, cy), `zoom` times closer. 0: none. */
   function view(): Sea {
     if (watch === undefined) {
@@ -287,18 +311,33 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
         V.vt = 0
         V.vs = scale
       }
+      V.vs *= fine
       gfx.water[23] = 0
       return sea
     }
     V.vs = canvas.width / watch.view
     // In the middle of the water left free: the panel covers the left of it, or, as a sheet, the bottom.
     const k = canvas.width / Math.max(1, host.clientWidth)
-    V.vl = watch.x - (canvas.width + covered() * k) / 2 / V.vs
-    V.vt = watch.y - (canvas.height - under() * k) / 2 / V.vs
+    // The camera between two steps too, as far toward the animal as `stepOnce` will take it by then.
+    const a = watch.sea.animals[0]
+    let x = watch.x
+    let y = watch.y
+    if (watch.sea.n > 0 && a !== undefined) {
+      AHEAD[0] = V.owed
+      ahead(a)
+      focusOf(a)
+      back(a)
+      const part = (0.04 * V.owed) / STEP
+      x += ((a.fishN > 0 ? M.x : focus.x) - x) * part
+      y += ((a.fishN > 0 ? M.y : focus.y) - y) * part
+    }
+    V.vl = x - (canvas.width + covered() * k) / 2 / V.vs
+    V.vt = y - (canvas.height - under() * k) / 2 / V.vs
     gfx.water[20] = V.vl
     gfx.water[21] = V.vt
     gfx.water[22] = V.vs
     gfx.water[23] = watch.view / 6
+    V.vs *= fine
     return watch.sea
   }
 
@@ -325,14 +364,164 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
     BOX[3] = b
   }
 
-  function paint(): void {
+  /** Where the next blurred animal goes in the atlas: across, down, and how tall its shelf is so far. */
+  const SHELF = new Int32Array(3)
+
+  function paintAnimal(a: Beast): void {
     const pen = gfx.pen
     const P = pen.B
     const Q = pen.Q
+    const k = KD[a.kind]!
+    box(a)
+    const z = sizeOf(a.depth)
+    const light1 = settings.surface ? (1 - a.depth) ** 1.5 * caustic : 0
+    if (mosaic) {
+      const t = settings.cell * scale
+      const tu = t / V.vs
+      const ls = 2 / tu
+      const pad = ((k.reach + 20) / tu + 2) * 2
+      const x0 = Math.max(0, Math.floor((BOX[0]! - V.vl) * ls - pad))
+      const y0 = Math.max(0, Math.floor((BOX[1]! - V.vt) * ls - pad))
+      const x1 = Math.min(cols * 2, Math.ceil((BOX[2]! - V.vl) * ls + pad))
+      const y1 = Math.min(rows * 2, Math.ceil((BOX[3]! - V.vt) * ls + pad))
+      if (x1 <= x0 || y1 <= y0) return
+      P[0] = x0
+      P[1] = y0
+      P[2] = x1
+      P[3] = y1
+      P[4] = ls * z
+      P[5] = ls * (1 - z) * a.x - V.vl * ls
+      P[6] = ls * (1 - z) * a.y - V.vt * ls
+      P[7] = a.depth * TINT
+      P[8] = light1
+      P[9] = 2.5
+      P[10] = a.depth
+      P[11] = 1 / ls
+      P[12] = V.vl
+      P[13] = V.vt
+      P[14] = k.plan === 'school' ? 0.5 : 0.4
+      pen.begin(gfx.lowOps, deep)
+      DRAW[k.plan](pen, a, tu)
+      pen.end()
+      return
+    }
+    const blur = Math.max(0, a.depth - 0.25) * soft * V.vs
+    const pad = (k.reach + 20) * V.vs + blur * 2 + 2
+    const x0 = Math.max(0, Math.floor((BOX[0]! - V.vl) * V.vs - pad))
+    const y0 = Math.max(0, Math.floor((BOX[1]! - V.vt) * V.vs - pad))
+    const x1 = Math.min(gfx.width, Math.ceil((BOX[2]! - V.vl) * V.vs + pad))
+    const y1 = Math.min(gfx.height, Math.ceil((BOX[3]! - V.vt) * V.vs + pad))
+    if (x1 <= x0 || y1 <= y0) return
+    const tx = V.vs * (1 - z) * a.x - V.vl * V.vs
+    const ty = V.vs * (1 - z) * a.y - V.vt * V.vs
+    let q = blur >= 0.5 ? Math.min(0.5, 2 / blur) : 0
+    // A place in the atlas, smaller if it will not fit.
+    let rx = 0
+    let ry = 0
+    for (let tries = 0; q > 0 && tries < 3; tries += 1) {
+      const w = Math.ceil((x1 - x0) * q) + 2
+      const h = Math.ceil((y1 - y0) * q) + 2
+      let px = SHELF[0]!
+      let py = SHELF[1]!
+      let ph = SHELF[2]!
+      if (px + w > ATLAS_W) {
+        px = 0
+        py += ph
+        ph = 0
+      }
+      if (w <= ATLAS_W && py + h <= ATLAS_H) {
+        rx = px
+        ry = py
+        SHELF[0] = px + w
+        SHELF[1] = py
+        SHELF[2] = Math.max(ph, h)
+        break
+      }
+      q *= 0.5
+      if (tries === 2) q = 0
+    }
+    if (q === 0) {
+      P[0] = x0
+      P[1] = y0
+      P[2] = x1
+      P[3] = y1
+      P[4] = V.vs * z
+      P[5] = tx
+      P[6] = ty
+      P[7] = a.depth * fade
+      P[8] = light1
+      P[9] = 1
+      P[10] = a.depth
+      P[11] = 1 / V.vs
+      P[12] = V.vl
+      P[13] = V.vt
+      P[14] = 0.5
+      pen.begin(gfx.mainOps, deep)
+      DRAW[k.plan](pen, a, 0)
+      pen.end()
+      return
+    }
+    const w = Math.ceil((x1 - x0) * q) + 2
+    const h = Math.ceil((y1 - y0) * q) + 2
+    const px = 1 / (q * V.vs)
+    P[0] = rx
+    P[1] = ry
+    P[2] = rx + w
+    P[3] = ry + h
+    P[4] = V.vs * z * q
+    P[5] = (tx - x0) * q + rx + 1
+    P[6] = (ty - y0) * q + ry + 1
+    P[7] = a.depth * fade
+    P[8] = light1
+    P[9] = 1
+    P[10] = a.depth
+    P[11] = px
+    P[12] = V.vl + x0 / V.vs - (rx + 1) * px
+    P[13] = V.vt + y0 / V.vs - (ry + 1) * px
+    P[14] = 0.5
+    pen.begin(gfx.atlasOps, deep)
+    DRAW[k.plan](pen, a, 0)
+    pen.end()
+    const sigma = blur * q
+    Q[0] = rx
+    Q[1] = ry
+    Q[2] = rx + w
+    Q[3] = ry + h
+    Q[4] = sigma
+    Q[5] = 1
+    Q[6] = 0
+    Q[7] = 0
+    Q[8] = 0
+    gfx.blurOps.push(OP_QUAD, pen.quad(), 0, 0, 0)
+    Q[0] = rx
+    Q[1] = ry
+    Q[2] = rx + w
+    Q[3] = ry + h
+    Q[4] = sigma
+    Q[5] = 0
+    Q[6] = 1
+    Q[7] = 0
+    Q[8] = 0
+    gfx.blur2Ops.push(OP_QUAD, pen.quad(), 0, 0, 0)
+    gfx.mainOps.push(OP_SCISSOR, 0, 0, gfx.width, gfx.height)
+    Q[0] = x0
+    Q[1] = y0
+    Q[2] = x1
+    Q[3] = y1
+    Q[4] = rx + 1
+    Q[5] = ry + 1
+    Q[6] = rx + 1 + (x1 - x0) * q
+    Q[7] = ry + 1 + (y1 - y0) * q
+    Q[8] = 0
+    gfx.mainOps.push(OP_QUAD, pen.quad(), 0, 0, 0)
+  }
+
+  function paint(): void {
     const s = view()
-    pen.frame()
+    gfx.pen.frame()
     gfx.lowOps.n = gfx.atlasOps.n = gfx.blurOps.n = gfx.blur2Ops.n = gfx.mainOps.n = 0
-    gfx.clock = V.clock
+    gfx.clock = V.clock + V.owed
+    wake()
     gfx.surface = settings.surface
     const n = s.n
     for (let i = 0; i < n; i += 1) {
@@ -343,155 +532,14 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
       }
       order[j] = i
     }
-    // Smooth: the atlas is filled shelf by shelf.
-    let ax = 0
-    let ay = 0
-    let shelf = 0
+    SHELF[0] = SHELF[1] = SHELF[2] = 0
+    // Each where it is by now, between the last step and the next (`ahead`).
+    AHEAD[0] = V.owed
     for (let o = 0; o < n; o += 1) {
       const a = s.animals[order[o]!]!
-      const k = KD[a.kind]!
-      box(a)
-      const z = sizeOf(a.depth)
-      const light1 = settings.surface ? (1 - a.depth) ** 1.5 * caustic : 0
-      if (mosaic) {
-        const t = settings.cell * scale
-        const tu = t / V.vs
-        const ls = 2 / tu
-        const pad = ((k.reach + 20) / tu + 2) * 2
-        const x0 = Math.max(0, Math.floor((BOX[0]! - V.vl) * ls - pad))
-        const y0 = Math.max(0, Math.floor((BOX[1]! - V.vt) * ls - pad))
-        const x1 = Math.min(cols * 2, Math.ceil((BOX[2]! - V.vl) * ls + pad))
-        const y1 = Math.min(rows * 2, Math.ceil((BOX[3]! - V.vt) * ls + pad))
-        if (x1 <= x0 || y1 <= y0) continue
-        P[0] = x0
-        P[1] = y0
-        P[2] = x1
-        P[3] = y1
-        P[4] = ls * z
-        P[5] = ls * (1 - z) * a.x - V.vl * ls
-        P[6] = ls * (1 - z) * a.y - V.vt * ls
-        P[7] = a.depth * TINT
-        P[8] = light1
-        P[9] = 2.5
-        P[10] = a.depth
-        P[11] = 1 / ls
-        P[12] = V.vl
-        P[13] = V.vt
-        P[14] = k.plan === 'school' ? 0.5 : 0.4
-        pen.begin(gfx.lowOps, deep)
-        DRAW[k.plan](pen, a, tu)
-        pen.end()
-        continue
-      }
-      const blur = Math.max(0, a.depth - 0.25) * soft * V.vs
-      const pad = (k.reach + 20) * V.vs + blur * 2 + 2
-      const x0 = Math.max(0, Math.floor((BOX[0]! - V.vl) * V.vs - pad))
-      const y0 = Math.max(0, Math.floor((BOX[1]! - V.vt) * V.vs - pad))
-      const x1 = Math.min(canvas.width, Math.ceil((BOX[2]! - V.vl) * V.vs + pad))
-      const y1 = Math.min(canvas.height, Math.ceil((BOX[3]! - V.vt) * V.vs + pad))
-      if (x1 <= x0 || y1 <= y0) continue
-      const tx = V.vs * (1 - z) * a.x - V.vl * V.vs
-      const ty = V.vs * (1 - z) * a.y - V.vt * V.vs
-      let q = blur >= 0.5 ? Math.min(0.5, 2 / blur) : 0
-      // A place in the atlas, smaller if it will not fit.
-      let rx = 0
-      let ry = 0
-      for (let tries = 0; q > 0 && tries < 3; tries += 1) {
-        const w = Math.ceil((x1 - x0) * q) + 2
-        const h = Math.ceil((y1 - y0) * q) + 2
-        let px = ax
-        let py = ay
-        let ph = shelf
-        if (px + w > ATLAS_W) {
-          px = 0
-          py += ph
-          ph = 0
-        }
-        if (w <= ATLAS_W && py + h <= ATLAS_H) {
-          rx = px
-          ry = py
-          ax = px + w
-          ay = py
-          shelf = Math.max(ph, h)
-          break
-        }
-        q *= 0.5
-        if (tries === 2) q = 0
-      }
-      if (q === 0) {
-        P[0] = x0
-        P[1] = y0
-        P[2] = x1
-        P[3] = y1
-        P[4] = V.vs * z
-        P[5] = tx
-        P[6] = ty
-        P[7] = a.depth * fade
-        P[8] = light1
-        P[9] = 1
-        P[10] = a.depth
-        P[11] = 1 / V.vs
-        P[12] = V.vl
-        P[13] = V.vt
-        P[14] = 0.5
-        pen.begin(gfx.mainOps, deep)
-        DRAW[k.plan](pen, a, 0)
-        pen.end()
-        continue
-      }
-      const w = Math.ceil((x1 - x0) * q) + 2
-      const h = Math.ceil((y1 - y0) * q) + 2
-      const px = 1 / (q * V.vs)
-      P[0] = rx
-      P[1] = ry
-      P[2] = rx + w
-      P[3] = ry + h
-      P[4] = V.vs * z * q
-      P[5] = (tx - x0) * q + rx + 1
-      P[6] = (ty - y0) * q + ry + 1
-      P[7] = a.depth * fade
-      P[8] = light1
-      P[9] = 1
-      P[10] = a.depth
-      P[11] = px
-      P[12] = V.vl + x0 / V.vs - (rx + 1) * px
-      P[13] = V.vt + y0 / V.vs - (ry + 1) * px
-      P[14] = 0.5
-      pen.begin(gfx.atlasOps, deep)
-      DRAW[k.plan](pen, a, 0)
-      pen.end()
-      const sigma = blur * q
-      Q[0] = rx
-      Q[1] = ry
-      Q[2] = rx + w
-      Q[3] = ry + h
-      Q[4] = sigma
-      Q[5] = 1
-      Q[6] = 0
-      Q[7] = 0
-      Q[8] = 0
-      gfx.blurOps.push(OP_QUAD, pen.quad(), 0, 0, 0)
-      Q[0] = rx
-      Q[1] = ry
-      Q[2] = rx + w
-      Q[3] = ry + h
-      Q[4] = sigma
-      Q[5] = 0
-      Q[6] = 1
-      Q[7] = 0
-      Q[8] = 0
-      gfx.blur2Ops.push(OP_QUAD, pen.quad(), 0, 0, 0)
-      gfx.mainOps.push(OP_SCISSOR, 0, 0, canvas.width, canvas.height)
-      Q[0] = x0
-      Q[1] = y0
-      Q[2] = x1
-      Q[3] = y1
-      Q[4] = rx + 1
-      Q[5] = ry + 1
-      Q[6] = rx + 1 + (x1 - x0) * q
-      Q[7] = ry + 1 + (y1 - y0) * q
-      Q[8] = 0
-      gfx.mainOps.push(OP_QUAD, pen.quad(), 0, 0, 0)
+      ahead(a)
+      paintAnimal(a)
+      back(a)
     }
     gfx.draw(mosaic, watch !== undefined, waterRGB)
   }
@@ -527,8 +575,8 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
       await new Promise(r => setTimeout(r))
       t0 = performance.now()
     }
-    // Its own randomness: the sea's own (Math.random, or the benchmark's seed) is left as it was.
-    const random = fromFn(rng(1))
+    // Its own randomness, in a Rand that allocates nothing, another each time: the sea shown is stepped with it too.
+    const random = fromFn(rng(Math.floor(Math.random() * 1e9)))
     const pen = gfx.pen
     const ops = new Ops()
     const B = pen.B
@@ -549,15 +597,19 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
         }
       }
     }
-    // The open sea, and a school among its hunters: arrivals, chases, flight, giving way, the school parting.
-    for (let pass = 0; pass < 2; pass += 1) {
-      const open = createSea(2400, 1350)
-      open.atOnce = 8
-      if (pass === 1) open.allowed = new Set(KINDS.flatMap((k, i) => (['jacks', 'dolphin', 'tiger', 'hammer', 'blue'].includes(k.name) ? [i] : [])))
-      for (let i = 0; i < 1800; i += 1) {
-        if (i % 300 === 0) await pause()
-        stepSea(open, STEP, MARGIN, random)
-      }
+    // A school among its hunters: chases, flight, giving way, the school parting.
+    const open = createSea(2400, 1350)
+    open.atOnce = 8
+    open.allowed = new Set(KINDS.flatMap((k, i) => (['jacks', 'dolphin', 'tiger', 'hammer', 'blue'].includes(k.name) ? [i] : [])))
+    for (let i = 0; i < 1800; i += 1) {
+      if (i % 300 === 0) await pause()
+      stepSea(open, STEP, MARGIN, random)
+    }
+    // Then the sea to be shown, its first twenty-five seconds: warm-up too, and it opens with its animals in it.
+    layout()
+    for (let i = 0; i < 1500; i += 1) {
+      if (i % 300 === 0) await pause()
+      stepSea(sea, STEP, MARGIN, random)
     }
     pen.frame()
     warmed += performance.now() - t0
@@ -566,22 +618,28 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
 
   V.light = V.lightTo = settings.theme === 'light' ? 1 : 0
   size()
+  // Until the sea is ready its plain water shows; then it comes up out of it.
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (live) {
+    const paper = settings.look?.paper ?? 'water'
+    const night = settings.theme === 'dark'
+    host.style.background = night && paper !== 'water' ? paper : settings.colour ? (night ? OCEAN_NIGHT : OCEAN_DAY) : night ? MONO_NIGHT : MONO_DAY
+    canvas.style.opacity = '0'
+    if (!calm) canvas.style.transition = 'opacity 0.8s ease-out'
+  }
   await warmJit()
-  layout()
   if (settings.observe !== null) observe(settings.observe)
 
   let frame = 0
   const tick = (now: number): void => {
-    const dt = Math.min(0.25, (now - V.last) / 1000)
+    const dt = Math.max(0, Math.min(0.25, (now - V.last) / 1000))
     V.owed += settings.paused ? 0 : dt * settings.speed
     V.last = now
-    // A step for every sixtieth of a second; a quarter step of slack so a frame that comes a hair early or late
-    // still takes one step, and never two then none.
-    let stepped = false
-    while (V.owed >= STEP * 0.75) {
+    // A step for every sixtieth of a second; what is left of one is drawn as such (`ahead`), so the animals move on
+    // in every frame, whatever the screen's rate or the sea's speed.
+    while (V.owed >= STEP) {
       stepOnce()
       V.owed -= STEP
-      stepped = true
     }
     // A theme fading in: its colours move on every frame, the sea paused or not.
     const fading = V.light !== V.lightTo
@@ -590,7 +648,11 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
       V.light = V.light < V.lightTo ? Math.min(V.lightTo, V.light + d) : Math.max(V.lightTo, V.light - d)
       tint()
     }
-    if (stepped || fading) paint()
+    // No more than some 150 frames a second: past that nobody sees them, and each takes its power.
+    if ((!settings.paused || fading) && now - V.painted > 6) {
+      V.painted = now
+      paint()
+    }
     frame = requestAnimationFrame(tick)
   }
 
@@ -621,14 +683,24 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
   }
 
   let observer: ResizeObserver | undefined
+  let watcher: IntersectionObserver | undefined
   if (live) {
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (reduced.matches) {
-      for (let i = 0; i < 1500; i += 1) stepSea(sea, STEP, MARGIN, random)
-      paint()
-    } else {
-      paint()
-      frame = requestAnimationFrame(tick)
+    paint()
+    canvas.style.opacity = '1'
+    if (!calm) {
+      // Only while some of it can be seen: scrolled out of a page's view, it takes nothing.
+      watcher = new IntersectionObserver(entries => {
+        const seen = entries[entries.length - 1]!.isIntersecting
+        if (seen === (frame !== 0)) return
+        if (seen) {
+          V.last = performance.now()
+          frame = requestAnimationFrame(tick)
+        } else {
+          cancelAnimationFrame(frame)
+          frame = 0
+        }
+      })
+      watcher.observe(host)
     }
     observer = new ResizeObserver(() => {
       resize()
@@ -667,6 +739,8 @@ async function mount(host: HTMLElement, canvas: HTMLCanvasElement, gfx: Gfx, set
     },
     stop: () => {
       cancelAnimationFrame(frame)
+      frame = 0
+      watcher?.disconnect()
       observer?.disconnect()
       canvas.remove()
     },
