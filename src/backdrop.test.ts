@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createBackdrop } from './backdrop.ts'
+import { createBackdrop, look } from './backdrop.ts'
 import { DRAW } from './draw/all.ts'
 import type { Ctx } from './draw/common.ts'
 import { createMosaic, parseColor } from './mosaic.ts'
@@ -149,4 +149,17 @@ test('by day the manta keeps its middle: few of its tiles come out as pale as th
   } finally {
     Math.random = random
   }
+})
+
+test('as dots: every kind at once fits the app and moves, with a size by night and one by day', () => {
+  const b = createBackdrop({ atOnce: 4, seconds: 2, look: look('dots', 'current')! })
+  let moved = 0
+  for (let i = 0; i < 12; i += 1) {
+    const svg = b.at(i * 20)
+    assert.ok(svg.length <= 131072, String(svg.length))
+    assert.match(svg, /\.w\{fill:#020912\}/)
+    assert.doesNotMatch(svg, /NaN|undefined|url\(#p\)/)
+    if (/<set [^>]*\/>.*<path class="n[1-9]\d* d[1-9]\d*" d="m\d+ \d+h0/.test(svg)) moved += 1
+  }
+  assert.ok(moved >= 8, `${moved} of 12 move`)
 })

@@ -2307,6 +2307,8 @@ var GLYPH_INK = 0.227;
 var GLYPH_LIFT = 0.72;
 var OCEAN_NIGHT = "#0a2034";
 var OCEAN_DAY = "#2f86ad";
+var MONO_NIGHT = "#191919";
+var MONO_DAY = "#e6e6e6";
 var CLEAR = 0.85;
 function rng(seed) {
   let a = seed >>> 0;
@@ -2711,6 +2713,131 @@ function createMosaic(width, height, tile, texture = true) {
   };
 }
 
+// src/dots.ts
+var SIZES = 12;
+var WIDEST = 0.92;
+function createDots(width, height, tile, look) {
+  const cols = Math.ceil(width / tile);
+  const rows = Math.ceil(height / tile);
+  const ctx = new RasterCtx(cols, rows, tile);
+  const [night, day] = [parseColor(MONO_NIGHT), parseColor(MONO_DAY)];
+  const stops = look.ink.map(parseColor);
+  const size = (far, weight) => {
+    const l = (Math.min(1, far / 255 * weight) - look.cut) / (1 - look.cut);
+    return Math.max(1, Math.round(Math.min(1, (Math.max(0, l) - 0.5) * look.contrast + 0.5) * SIZES));
+  };
+  const ink = (l) => {
+    const t = Math.min(l * 3, 2.999);
+    const [p, q] = [stops[Math.floor(t)], stops[Math.floor(t) + 1]];
+    return `#${[0, 1, 2].map((i) => Math.round(p[i] + (q[i] - p[i]) * (t % 1)).toString(16).padStart(2, "0")).join("")}`;
+  };
+  const rules = (name, of) => {
+    let css = "";
+    for (let k = 1;k <= SIZES; k += 1)
+      css += `.${name}${k}{stroke:${ink(of(k / SIZES))};stroke-width:${Math.min(WIDEST, Math.sqrt(k / SIZES) * 1.06).toFixed(2)}}`;
+    return css;
+  };
+  const style = `<style>${rules("n", (l) => l)}@media (prefers-color-scheme:light){${rules("d", (l) => 0.7 * (1 - l))}}</style>`;
+  const paths = (tiles) => {
+    let out = "";
+    for (const [c, ts] of tiles) {
+      let d = "";
+      let [px, py] = [0, 0];
+      for (const t of ts) {
+        const [x, y] = [t % cols, Math.floor(t / cols)];
+        d += `m${x - px} ${y - py}h0`;
+        [px, py] = [x, y];
+      }
+      out += `<path class="n${c >> 8} d${c & 255}" d="${d}"/>`;
+    }
+    return out;
+  };
+  const bare = (ts) => {
+    let d = "";
+    let [px, py] = [0, 0];
+    for (let k = 0;k < ts.length; ) {
+      let n = 1;
+      while (k + n < ts.length && ts[k + n] === ts[k] + n && ts[k] % cols + n < cols)
+        n += 1;
+      const [x, y] = [ts[k] % cols, Math.floor(ts[k] / cols)];
+      d += `m${x - px} ${y - py}h${n - 1}`;
+      [px, py] = [x + n - 1, y];
+      k += n;
+    }
+    return d === "" ? "" : `<path class="ws" stroke-linecap="square" stroke-width="1.06" d="${d}"/>`;
+  };
+  const add = (to, c, t) => void (to.get(c) ?? to.set(c, []).get(c)).push(t);
+  return {
+    ctx,
+    shot: () => new Int32Array(cols * rows).fill(-1),
+    take(shot, depth) {
+      const clear = 1 - depth * CLEAR;
+      ctx.take((t, r, g, b) => {
+        const n = size(Math.hypot(r - night[0], g - night[1], b - night[2]) * clear, 1.2);
+        const d = size(Math.hypot(r - day[0], g - day[1], b - day[2]) * clear, 0.9);
+        shot[t] = n << 8 | d;
+      });
+    },
+    animate(shots, step) {
+      const first = new Map;
+      shots[0].forEach((c, t) => {
+        if (c !== -1)
+          add(first, c, t);
+      });
+      let body = paths(first);
+      const shown = Int32Array.from(shots[0]);
+      for (let k = 1;k < shots.length; k += 1) {
+        const lit = new Map;
+        const gone = [];
+        shots[k].forEach((c, t) => {
+          const was = shown[t];
+          if (c === was || c !== -1 && was !== -1 && Math.abs((c >> 8) - (was >> 8)) <= 1 && Math.abs((c & 255) - (was & 255)) <= 1)
+            return;
+          shown[t] = c;
+          if (was !== -1 && (c === -1 || c >> 8 < was >> 8 || (c & 255) < (was & 255)))
+            gone.push(t);
+          if (c !== -1)
+            add(lit, c, t);
+        });
+        if (gone.length > 0 || lit.size > 0)
+          body += `<g visibility="hidden"><set attributeName="visibility" to="visible" begin="${Math.round(k * step * 100) / 100}s"/>${bare(gone)}${paths(lit)}</g>`;
+      }
+      return `${style}<g transform="scale(${tile}) translate(.5 .5)" stroke-width="1" stroke-linecap="round" fill="none">${body}</g>`;
+    }
+  };
+}
+
+// src/gpu/looks.ts
+var shape = { glyphs: "", cell: [1.1, 1.1], contrast: 1.15, cut: 0.03, drift: 0 };
+var SHAPES = [
+  { ...shape, shape: "glyphs", mode: "glyphs", glyphs: " .:-=+*#%@", cell: [1, 1.8] },
+  { ...shape, shape: "letters", mode: "tiles", glyphs: "ABCDEFGHKLMNOPRSTUVWXYZ", cell: [1.3, 1.3] },
+  { ...shape, shape: "waves", mode: "glyphs", glyphs: " .-~=≈", cell: [1, 1.8], drift: 0.5 },
+  { ...shape, shape: "braille", mode: "braille", cell: [0.8, 1.6] },
+  { ...shape, shape: "dots", mode: "dots" },
+  { ...shape, shape: "specks", mode: "specks" },
+  { ...shape, shape: "dither", mode: "dither", cell: [0.35, 0.35] },
+  { ...shape, shape: "studs", mode: "studs", cell: [1.6, 1.6], cut: 0 }
+];
+var colour = { across: false, flip: false, under: 0, glow: 0.2, scanlines: 0, vignette: 0.35, shimmer: 0, wake: 0, curve: 0, grain: 0, flicker: 0 };
+var COLOURS = [
+  { ...colour, colour: "sea", ink: "scene", paper: "water", under: 0.3 },
+  { ...colour, colour: "chalk", ink: "#e9eef2", paper: "#0b0d10", flip: true, glow: 0.12, vignette: 0.25 },
+  { ...colour, colour: "sonar", ink: ["#0b3b2c", "#1fa871", "#8df2b9", "#f1fff6"], paper: "#010805", glow: 0.45, scanlines: 0.5, vignette: 0.6, shimmer: 0.5, curve: 0.18, wake: 0.7 },
+  { ...colour, colour: "lantern", ink: ["#4a2206", "#d9781c", "#ffc46b", "#fff4dc"], paper: "#080401", glow: 0.55, scanlines: 0.2, vignette: 0.5, wake: 0.35 },
+  { ...colour, colour: "reel", ink: ["#17130f", "#6f6558", "#cbbfa9", "#fff7e6"], paper: "#0a0806", glow: 0.25, vignette: 0.75, grain: 0.14, flicker: 1 },
+  { ...colour, colour: "current", ink: ["#0a2a4a", "#1c7fc4", "#6fd3f2", "#eafcff"], paper: "#020912", shimmer: 0.35, wake: 0.45 },
+  { ...colour, colour: "plankton", ink: ["#0b3a4a", "#19c2b2", "#9af7e2", "#ffffff"], paper: "#01080c", glow: 0.6, vignette: 0.5, wake: 0.85 },
+  { ...colour, colour: "tide", ink: ["#8ff3ff", "#2aa7ff", "#5b5bff", "#b14cff"], across: true, paper: "#03040c", under: 0.14, shimmer: 0.3, wake: 0.5 },
+  { ...colour, colour: "sand", ink: ["#ffe3a3", "#ff9d5c", "#e0527a", "#6a2c9c"], across: true, paper: "#0b0508", under: 0.16, glow: 0 },
+  { ...colour, colour: "bubbles", ink: ["#ffd6f2", "#ff7ac8", "#a25bff", "#3d5bff"], across: true, paper: "#07030d", under: 0.14, glow: 0.15, wake: 0.55 }
+];
+function look(shapeName, colourName) {
+  const s = SHAPES.find((x) => x.shape === shapeName);
+  const c = COLOURS.find((x) => x.colour === colourName);
+  return s === undefined || c === undefined ? undefined : { ...s, ...c };
+}
+
 // src/backdrop.ts
 globalThis.Path2D ??= SvgPath;
 var STEP3 = 1 / 60;
@@ -2725,7 +2852,7 @@ var SMOOTH_FITS = ["white", "hammer", "tiger", "blacktip", "orca", "dolphin", "m
 function createBackdrop(o = {}) {
   const mosaic = (o.style ?? "mosaic") === "mosaic";
   const [width, height, seconds, limit] = [o.width ?? 2400, o.height ?? 1500, o.seconds ?? 1.5, o.limit ?? 131072];
-  const [water, lightWater] = [o.water ?? OCEAN_NIGHT, o.lightWater ?? OCEAN_DAY];
+  const [water, lightWater] = [o.water ?? o.look?.paper ?? OCEAN_NIGHT, o.lightWater ?? (o.look === undefined ? OCEAN_DAY : MONO_DAY)];
   const sea = createSea(width, height);
   sea.atOnce = o.atOnce ?? (mosaic ? 4 : 1);
   const names = o.species ?? (mosaic ? KINDS.map((k) => k.name) : SMOOTH_FITS);
@@ -2764,7 +2891,8 @@ function createBackdrop(o = {}) {
   };
   const usable = (s, from) => typeof s === "object" && s !== null && s.v === VERSION && s.at <= from && from - s.at <= FRESH * RATE;
   const inOrder = () => [...sea.animals].sort((p, q) => q.depth - p.depth);
-  const tiles = createMosaic(width, height, o.cell ?? 10, o.texture ?? true);
+  const cell = o.cell ?? 10;
+  const tiles = o.look === undefined ? createMosaic(width, height, cell, o.texture ?? true) : createDots(width, height, cell * o.look.cell[0], o.look);
   const shoot = () => {
     const shot = tiles.shot();
     const ctx = tiles.ctx;
@@ -2828,5 +2956,6 @@ function createBackdrop(o = {}) {
   return { sea, at: mosaic ? stream(shoot, tiles.animate) : stream(moment, animate), saved: (by) => kept.filter((k) => k.at <= by).pop() };
 }
 export {
-  createBackdrop
+  createBackdrop,
+  look
 };

@@ -78,7 +78,7 @@ With "reduce motion" on in the system, it shows a still scene.
 
 ## Claude theme
 
-Open Sea's animals swimming live behind the conversation in the Claude desktop app and on mobile, as a mosaic. The sea is the app's background in each mode: the open ocean's blue by day, darker at night, plain, with the animals moving over it. This is a change from earlier versions, where the water was the app's own panel colour; the theme still changes none of the app's colours. In the terminal and in editors (VS Code, JetBrains) the theme draws nothing.
+Open Sea's animals swimming live behind the conversation in the Claude desktop app and on mobile, in the page's Dots look and its Current colour: each animal a cloud of blue dots, the brighter the bigger. The sea is the app's background in each mode, plain: near black at night, pale by day. The theme changes none of the app's colours. In the terminal and in editors (VS Code, JetBrains) the theme draws nothing.
 
 ### Install
 
@@ -111,10 +111,10 @@ claude plugin uninstall open-sea              # removes the theme; the app goes 
 
 ### What to expect
 
-- Up to 3 animals at once: the four sharks, orca, dolphin, turtle, manta and giant squid. The blue whale and the school are left out, as they weigh the most on the app.
+- Up to 3 animals at once: the four sharks, whale shark, orca, dolphin, humpback, turtle, manta and giant squid. The blue whale and the school are left out, as they weigh the most on the app.
 - The mod runs the simulation on your computer: about 5% of one core, on average.
-- No surface light (caustics), no grid and no dashes of the page. The app has no settings panel: `SEA_COLOUR`, at the top of `theme/hooks/register.tsx`, switches the blue off.
-- The sea follows the light or dark mode the app passes to the background (`prefers-color-scheme`): the night ocean (`#0a2034`) in dark mode, the day ocean (`#2f86ad`) in light. The panels have no veil and no blur, so the screen is one even tone.
+- Only the dots: the page's halo, wake, shimmer and vignette are left out, as they would change every dot all the time. The app has no settings panel: the look is `DOTS`, at the top of `theme/hooks/register.tsx`.
+- The sea follows the light or dark mode the app passes to the background (`prefers-color-scheme`): `#020912` in dark mode, `#e6e6e6` in light. The panels have no veil and no blur, so the screen is one even tone.
 
 ### How it works
 
@@ -122,6 +122,7 @@ The app takes as a background an SVG with no script, redrawn at most 10 times a 
 
 **One sea, whatever the chat.** Each chat is a session of its own, and the app shows the background of the chat in view. So the sea runs on the clock: a stretch starts at a moment counted from the Unix epoch, its randomness is seeded at its birth, and the session showing it leaves it in the mod's store every few seconds. A chat opened or shown again carries on the same animals from where they are by now. A chat out of view works nothing out once the app has not asked for its background for a few seconds; after 30 seconds with nobody watching, a new sea starts, empty.
 
+- **Dots** (`look`, the theme's): the mosaic below with a dot a tile (`src/dots.ts`), its size and ink by how far the animal's colour is from the water's, a size for the dark mode and one for the light.
 - **Mosaic** (default): with no canvas, each body is painted into a grid of samples (`src/mosaic.ts`), two by two per tile, and the tile lights up where the body covers most of it, as on the page. The SVG holds the tiles of the first moment and, up to 10 times a second, only the ones that changed. The shades, letters and gaps are a still layer on top, in the water's colour, so they show only over a lit tile, and the app redraws only where tiles change. A deep animal is a half see-through tile over the water, so the same picture serves both modes. When a stretch goes over the app's limit (131,072 characters), it sends fewer moments per second.
 - **Smooth** (`style: 'smooth'`): the drawn body, moved between samples by SMIL. One animal at a time, and only those that fit the limit (the four sharks, orca, dolphin and manta).
 

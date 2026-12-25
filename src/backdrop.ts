@@ -10,12 +10,16 @@
 
 import { DRAW } from './draw/all.ts'
 import type { Ctx } from './draw/common.ts'
-import { OCEAN_DAY, OCEAN_NIGHT, createMosaic, waterStyle, type Shot } from './mosaic.ts'
+import { createDots } from './dots.ts'
+import type { Look } from './gpu/look.ts'
+import { MONO_DAY, OCEAN_DAY, OCEAN_NIGHT, createMosaic, waterStyle, type Shot } from './mosaic.ts'
 import { KINDS, createSea, sizeOf, stepSea, type Animal, type Kind, type Sea } from './sim.ts'
 import { SvgCtx, SvgPath, animate, type El } from './svg.ts'
 
 // The drawings make Path2D for shapes they reuse; outside a browser there is none.
 ;(globalThis as { Path2D?: unknown }).Path2D ??= SvgPath
+
+export { look } from './gpu/looks.ts'
 
 export type BackdropOptions = {
   /** 'mosaic' (default) or 'smooth', as on the page. */
@@ -34,6 +38,8 @@ export type BackdropOptions = {
   lightWater?: string
   /** The mosaic's dashes and faint grid over the water, still between the animals. Default true. */
   texture?: boolean
+  /** The mosaic as a look of the WebGPU page's instead: its Dots, in a colour of four stops not `across`. */
+  look?: Look
   /** The most characters one send may be (the app takes 131072). */
   limit?: number
 }
@@ -74,7 +80,7 @@ export type Backdrop = {
 export function createBackdrop(o: BackdropOptions = {}): Backdrop {
   const mosaic = (o.style ?? 'mosaic') === 'mosaic'
   const [width, height, seconds, limit] = [o.width ?? 2400, o.height ?? 1500, o.seconds ?? 1.5, o.limit ?? 131072]
-  const [water, lightWater] = [o.water ?? OCEAN_NIGHT, o.lightWater ?? OCEAN_DAY]
+  const [water, lightWater] = [o.water ?? o.look?.paper ?? OCEAN_NIGHT, o.lightWater ?? (o.look === undefined ? OCEAN_DAY : MONO_DAY)]
   const sea = createSea(width, height)
   sea.atOnce = o.atOnce ?? (mosaic ? 4 : 1)
   const names = o.species ?? (mosaic ? KINDS.map(k => k.name) : SMOOTH_FITS)
@@ -121,7 +127,8 @@ export function createBackdrop(o: BackdropOptions = {}): Backdrop {
   // The deepest first: one nearer the surface passes over it.
   const inOrder = () => [...sea.animals].sort((p, q) => q.depth - p.depth)
 
-  const tiles = createMosaic(width, height, o.cell ?? 10, o.texture ?? true)
+  const cell = o.cell ?? 10
+  const tiles = o.look === undefined ? createMosaic(width, height, cell, o.texture ?? true) : createDots(width, height, cell * o.look.cell[0], o.look)
   const shoot = (): Shot => {
     const shot = tiles.shot()
     const ctx = tiles.ctx

@@ -77,7 +77,7 @@ Com "reduzir movimento" ligado no sistema, mostra uma cena parada.
 
 ## Tema do Claude
 
-Os animais do Open Sea passando ao vivo atrás da conversa no app desktop do Claude e no celular, em mosaico. O mar é o fundo do app em cada modo: o azul do oceano aberto de dia, mais escuro à noite, liso, com os animais se movendo por cima. Isso muda versões anteriores, em que a água era a cor dos painéis do app; o tema continua sem mexer em nenhuma outra cor do app. No terminal e nos editores (VS Code, JetBrains) o tema não desenha nada.
+Os animais do Open Sea passando ao vivo atrás da conversa no app desktop do Claude e no celular, no look Dots da página com a cor Current: cada animal é uma nuvem de pontos azuis, maiores onde ele é mais claro. O mar é o fundo do app em cada modo, liso: quase preto à noite, claro de dia. O tema não mexe em nenhuma outra cor do app. No terminal e nos editores (VS Code, JetBrains) o tema não desenha nada.
 
 ### Instalar
 
@@ -110,10 +110,10 @@ claude plugin uninstall open-sea              # tira o tema; o app volta ao visu
 
 ### O que esperar
 
-- Até 3 animais de uma vez: os quatro tubarões, orca, golfinho, tartaruga, manta e lula-gigante. A baleia-azul e o cardume ficam de fora, porque são os que mais pesam para o app.
+- Até 3 animais de uma vez: os quatro tubarões, tubarão-baleia, orca, golfinho, jubarte, tartaruga, manta e lula-gigante. A baleia-azul e o cardume ficam de fora, porque são os que mais pesam para o app.
 - O mod roda a simulação no seu computador: uns 5% de um núcleo, em média.
-- Sem a luz da superfície (cáusticas), sem a grade e sem os tracinhos da página. O app não tem painel de configurações: `SEA_COLOUR`, no topo de `theme/hooks/register.tsx`, desliga o azul.
-- O mar segue o modo claro ou escuro que o app passa para o fundo (`prefers-color-scheme`), o oceano da noite (`#0a2034`) no escuro e o oceano do dia (`#2f86ad`) no claro. Os painéis ficam sem véu e sem desfoque, então a tela fica de um tom só.
+- Só os pontos: o halo, o rastro, a cintilação e a vinheta da página ficam de fora, porque mudariam todos os pontos o tempo todo. O app não tem painel de configurações: o look é o `DOTS`, no topo de `theme/hooks/register.tsx`.
+- O mar segue o modo claro ou escuro que o app passa para o fundo (`prefers-color-scheme`), `#020912` no escuro e `#e6e6e6` no claro. Os painéis ficam sem véu e sem desfoque, então a tela fica de um tom só.
 
 ### Como funciona
 
@@ -121,6 +121,7 @@ O app aceita como fundo um SVG sem script, redesenhado no máximo 10 vezes por s
 
 **Um mar só, seja qual for o chat.** Cada chat é uma sessão própria, e o app mostra o fundo do chat em vista. Então o mar anda pelo relógio: um trecho começa num instante contado a partir da época Unix, o sorteio é semeado quando o mar nasce, e a sessão que o mostra o deixa guardado no armazenamento do mod a cada poucos segundos. Um chat aberto ou mostrado de novo continua os mesmos animais de onde eles estão agora. Um chat fora de vista não calcula nada depois que o app passa alguns segundos sem pedir o fundo dele; depois de 30 segundos sem ninguém olhando, começa um mar novo, vazio.
 
+- **Pontos** (`look`, o do tema): o mosaico abaixo com um ponto por ladrilho (`src/dots.ts`), com tamanho e tinta conforme a cor do animal se afasta da cor da água, um tamanho para o modo escuro e outro para o claro.
 - **Mosaico** (padrão): sem canvas, cada corpo é pintado numa grade de amostras (`src/mosaic.ts`), dois por dois por ladrilho, e o ladrilho acende onde o corpo cobre a maior parte dele, como na página. O SVG traz os ladrilhos do primeiro momento e, até 10 vezes por segundo, só os que mudaram. Os tons, as letras e as frestas são uma camada parada por cima, na cor da água, então só aparecem sobre um ladrilho aceso, e o app só redesenha onde os ladrilhos mudam. Um animal fundo é um ladrilho meio transparente sobre a água, então a mesma imagem serve aos dois modos. Quando um trecho passa do limite do app (131.072 caracteres), ele manda menos momentos por segundo.
 - **Liso** (`style: 'smooth'`): o corpo desenhado, movido entre amostras por SMIL. Um animal por vez, e só os que cabem no limite (os quatro tubarões, orca, golfinho e manta).
 

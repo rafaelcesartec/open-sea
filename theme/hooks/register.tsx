@@ -7,7 +7,7 @@
 
 import type { Register, ThemeSetArgs } from 'claude-code'
 
-import { createBackdrop } from './backdrop.js'
+import { createBackdrop, look } from './backdrop.js'
 import { makeColors } from './make-colors.js'
 
 // The water at night, a little bluer in the panels, as the deep fades into it; by day the page's pale water, the
@@ -58,11 +58,8 @@ const KEPT = 'sea'
  * least to redraw. */
 const AT_ONCE = 3
 const SPECIES = ['white', 'hammer', 'tiger', 'blacktip', 'orca', 'dolphin', 'turtle', 'manta', 'squid', 'whaleshark', 'humpback']
-// A switch for the sea, set here: the mod has no settings panel of its own, so change it and reload the app.
-// SEA_COLOUR: the blue of the open ocean seen from above, deep blue by day and near black at night, as the app's mode;
-// off, the sea is black and white, as before the blue. The blue is the same as the page's (mosaic.ts).
-const SEA_COLOUR = true
-const [WATER, LIGHT_WATER] = SEA_COLOUR ? ['#0a2034', '#2f86ad'] : ['#191919', '#dde6e9']
+// The page's Dots in its Current colour: near black by night, pale by day, as the app's mode.
+const DOTS = look('dots', 'current')
 // Only the sea is ours: the app's own colours stay as they are, in both modes. No veil on the panels: even of the
 // water's own colour, the app mixes its soft edge a level off here and there, faint vertical lines at the sides of
 // the text; and no blur, which it would redo at every change of a sea that moves.
@@ -73,10 +70,7 @@ export const register: Register = on => {
     seconds: SECONDS,
     atOnce: AT_ONCE,
     species: SPECIES,
-    water: WATER,
-    lightWater: LIGHT_WATER,
-    // Nothing still of ours over the water: only the animals move over the app's background.
-    texture: false,
+    look: DOTS,
   })
   // The stretch playing. One frame, not two: the one before kept under the new one, so the animals would not blink
   // out while the app makes the new frame, stood still between sends in the app's own window (0.3.0, 0.3.1).
