@@ -42,7 +42,7 @@ const { problems } = makeColors({
   },
 })
 
-const SCENE = 'open-water'
+const SCENE = 'open-sea'
 // A stretch of sea a send; two seconds fits the app's limit at ten samples a second.
 const SECONDS = 2
 /** Samples of sea a second, as backdrop.ts counts them from the Unix epoch, and samples a send. */

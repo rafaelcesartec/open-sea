@@ -1,12 +1,12 @@
 {
-  "name": "open-water",
+  "name": "open-sea",
   "description": "Open Sea: live sea animals seen from above, as a Claude theme.",
   "owner": {
     "name": "rafaelcesartec"
   },
   "plugins": [
     {
-      "name": "open-water",
+      "name": "open-sea",
       "source": "./theme",
       "description": "Open Sea's sea animals swimming live behind the conversation, in the desktop app and on mobile."
     }

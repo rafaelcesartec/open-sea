@@ -89,7 +89,7 @@ In the desktop app: click **+** next to the message box, then **Plugins**, **Add
 In the terminal, inside a Claude Code session:
 
 ```
-/plugin install open-water --marketplace rafaelcesartec/open-sea
+/plugin install open-sea --marketplace rafaelcesartec/open-sea
 ```
 
 It asks whether it may add the marketplace (answer `y`) and where to install (for you, in all projects, or in this one only).
@@ -97,7 +97,7 @@ It asks whether it may add the marketplace (answer `y`) and where to install (fo
 Or straight from the shell:
 
 ```bash
-claude plugin install open-water --marketplace rafaelcesartec/open-sea
+claude plugin install open-sea --marketplace rafaelcesartec/open-sea
 ```
 
 After installing, open a new session in the app: the theme comes in when the session starts.
@@ -105,8 +105,8 @@ After installing, open a new session in the app: the theme comes in when the ses
 ### Update and remove
 
 ```bash
-claude plugin marketplace update open-water   # brings the newest version
-claude plugin uninstall open-water            # removes the theme; the app goes back to its own look
+claude plugin marketplace update open-sea     # brings the newest version
+claude plugin uninstall open-sea              # removes the theme; the app goes back to its own look
 ```
 
 ### What to expect

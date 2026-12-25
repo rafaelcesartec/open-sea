@@ -5,9 +5,9 @@ import { expect, mock, test } from 'claude-code/testing'
 // Two tests, not one: the sea is worked out for real, without a JIT here as in the app, and a test has five seconds.
 
 const BACKDROP = {
-  plugin: 'open-water',
+  plugin: 'open-sea',
   component: 'Backdrop',
-  props: { scene: 'open-water', plugin: 'open-water', glass: { blur: 0, opacity: 0 } },
+  props: { scene: 'open-sea', plugin: 'open-sea', glass: { blur: 0, opacity: 0 } },
 } as const
 
 test('a stretch every two seconds, and the sea is left for other sessions', async ($, on) => {
