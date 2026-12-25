@@ -2,11 +2,9 @@
 //
 // THE TILES are shared with the page (index.ts): a 16 by 16 table of shades and glyphs repeated across the sea, so a
 // tile keeps its shade and its glyph wherever it is lit.
-// WITHOUT A CANVAS (the Claude app's backdrop, backdrop.ts): `RasterCtx` stands in for the part of the canvas the
-// drawings use and paints into a grid of samples, two by two a tile; a tile lights where a body covers most of it,
-// with the body's colour there, as the page's one-pixel-a-tile canvas does. `createMosaic` turns moments of lit
-// tiles into one SVG: the tiles of the first moment, then for each later one only the tiles that changed, shown at
-// its time. The shades, the gaps between tiles and the glyphs are one still layer over all of them, made once.
+// WITHOUT A CANVAS (the moulds of the Claude theme's animals, scripts/build-theme.ts): `RasterCtx` stands in for the part
+// of the canvas the drawings use and paints into a grid of samples, two by two a tile; a tile lights where a body covers
+// most of it, with the body's colour there, as the page's one-pixel-a-tile canvas does.
 
 import { SvgPath } from './svg.ts'
 
@@ -285,20 +283,6 @@ export class RasterCtx extends SvgPath {
     }
   }
 
-  /** Each tile the body would cover most of if it lay `by` samples further down and to the right: its shadow. */
-  cast(by: number, dark: (tile: number) => void): void {
-    const [i0, j0, i1, j1] = this.box
-    if (i1! < i0!) return
-    const [tx1, ty1] = [Math.min(this.cols - 1, Math.floor((i1! + by) / S)), Math.min(this.rows - 1, Math.floor((j1! + by) / S))]
-    for (let ty = Math.floor((j0! + by) / S); ty <= ty1; ty += 1) {
-      for (let tx = Math.floor((i0! + by) / S); tx <= tx1; tx += 1) {
-        let a = 0
-        for (let j = Math.max(0, ty * S - by); j < (ty + 1) * S - by; j += 1) for (let i = Math.max(0, tx * S - by); i < (tx + 1) * S - by; i += 1) a += this.a[j * this.w + i]!
-        if (a / (S * S) >= 0.5) dark(ty * this.cols + tx)
-      }
-    }
-  }
-
   /** Each tile a body covers most of, with its colour there; then the samples clear for the next body. */
   take(lit: (tile: number, r: number, g: number, b: number) => void): void {
     const [i0, j0, i1, j1] = this.box
@@ -322,169 +306,5 @@ export class RasterCtx extends SvgPath {
       for (const buf of [this.r, this.g, this.b, this.a]) buf.fill(0, k + i0!, k + i1! + 1)
     }
     this.box = [Infinity, Infinity, -Infinity, -Infinity]
-  }
-}
-
-/** How far apart two tiles look: the channel furthest apart, as seen through the more opaque of the two (a deep
- * tile's colour shows only that much over the water), or their see-through levels (a level is about 25 of 255); and
- * how far is still the same to the eye on one tile from one moment to the next. */
-function apart(p: number, q: number): number {
-  const [lp, lq] = [p >>> 24, q >>> 24]
-  const colour = Math.max(Math.abs(((p >> 16) & 255) - ((q >> 16) & 255)), Math.abs(((p >> 8) & 255) - ((q >> 8) & 255)), Math.abs((p & 255) - (q & 255)))
-  return Math.max((colour * Math.max(lp, lq)) / LEVELS, Math.abs(lp - lq) * 25)
-}
-const SAME = 14
-/** How see-through a tile can be, in steps: a deep animal's tiles at `level / LEVELS` over the water. */
-const LEVELS = 10
-
-/**
- * The water's colours as CSS, the night sea and the pale one, by the viewer's mode: the sea follows the app's light
- * and dark. Classes the mosaic and the backdrop use: `w` filled with water, `ws` stroked with it, `gl` the glyphs'
- * see-through, `ink` the dashes, `grid` the faint grid.
- */
-export function waterStyle(dark: string, light: string): string {
-  return (
-    `<style>.w{fill:${dark}}.ws{stroke:${dark}}.gl{fill-opacity:${1 - GLYPH_INK}}.ink{fill:#fff;fill-opacity:.2}.grid{stroke:#fff;stroke-opacity:.028}` +
-    `@media (prefers-color-scheme:light){.w{fill:${light}}.ws{stroke:${light}}.gl{fill-opacity:${GLYPH_LIFT}}.ink{fill:#000;fill-opacity:.12}.grid{stroke:#000;stroke-opacity:.05}}</style>`
-  )
-}
-
-/** One moment of the mosaic: each tile packed as its see-through level (bits 24 up) and colour 0xRRGGBB, or -1 for
- * water. */
-export type Shot = Int32Array
-
-/**
- * The mosaic of a sea `width` by `height` units in tiles of `tile` units: `ctx` to draw each body into, `take` to
- * light its tiles at its depth, and `animate` for the SVG of moments `step` seconds apart. The water is the
- * `waterStyle` classes, so one SVG serves both modes: a deep tile is see-through over whichever water is there.
- * shortcut: no tint toward the deep water's colour (the page tints by mode); add it per mode if the deep looks flat.
- */
-export function createMosaic(width: number, height: number, tile: number, texture = true) {
-  const cols = Math.ceil(width / tile)
-  const rows = Math.ceil(height / tile)
-  const ctx = new RasterCtx(cols, rows, tile)
-  /** Colours a little coarser than the eye tells apart, so fewer tiles change and more share a path: coarser still
-   * the more see-through the tile, as less of its colour shows. */
-  const Q = 6
-  const q = (v: number, step: number): number => Math.max(0, Math.min(255, Math.round(v / step) * step))
-
-  // The still water, made once: a few dashes under the tiles, and over them each tile's shade, its glyph cut into it
-  // and the gap round it, all in the water's colour, so they show only on a lit tile; and the faint grid. Laid over
-  // the tiles rather than masking them, so the app repaints only where tiles change. On the pale sea the shades and
-  // glyphs come out lighter than the tile, as the page's glyphs do there.
-  const table = tileTable()
-  const span = 16 * tile
-  let shades = ''
-  let glyphs = ''
-  for (const shade of SHADES) {
-    let d = ''
-    table.shade.forEach((s, i) => {
-      if (s === shade) d += `M${(i % 16) * tile} ${Math.floor(i / 16) * tile}h${tile}v${tile}h${-tile}z`
-    })
-    if (shade < 1) shades += `<path fill-opacity="${Math.round((1 - shade) * 1000) / 1000}" d="${d}"/>`
-  }
-  // One text for all the glyphs, each at its own place: a tenth of the elements for the app to check at every send.
-  const [xs, ys]: [number[], number[]] = [[], []]
-  table.glyph.forEach((g, i) => {
-    if (g === '') return
-    xs.push((i % 16) * tile + tile / 2)
-    ys.push(Math.floor(i / 16) * tile + tile * 0.54)
-    glyphs += g
-  })
-  let gaps = ''
-  for (let k = 0; k <= 16; k += 1) gaps += `M${k * tile} 0V${span}M0 ${k * tile}H${span}`
-  const rand = rng(99)
-  let dashes = ''
-  for (let i = 0; i < 120; i += 1) dashes += `M${Math.floor(rand() * cols) * tile + tile * 0.3} ${Math.floor(rand() * rows) * tile + tile * 0.45}h${tile * 0.4}v${tile * 0.1}h${-tile * 0.4}z`
-  const under =
-    `<defs><pattern id="p" class="w" width="${span}" height="${span}" patternUnits="userSpaceOnUse">${shades}` +
-    `<text class="gl" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="700" font-size="${tile * 0.72}" text-anchor="middle" dominant-baseline="middle" x="${xs.join(' ')}" y="${ys.join(' ')}">${glyphs}</text>` +
-    `<path class="ws" d="${gaps}" stroke-width="${tile * 0.12}"/></pattern>` +
-    `<pattern id="grid" width="${tile}" height="${tile}" patternUnits="userSpaceOnUse"><path class="grid" d="M0 0H${tile}M0 0V${tile}" fill="none"/></pattern></defs>` +
-    (texture ? `<path class="ink" d="${dashes}"/>` : '')
-  // Without `texture`, no dashes or grid: the water is nothing but its colour, where no tile is lit. The shades and
-  // glyphs are then laid only over the squares of the pattern that hold a lit tile: over bare water they paint water
-  // on water, and the app worked the whole window's worth of pattern at every change (a third more, measured).
-  const whole = `<rect width="${width}" height="${height}" fill="url(#p)"/><rect width="${width}" height="${height}" fill="url(#grid)"/>`
-  const over = (lit: Set<number>): string => {
-    if (texture) return whole
-    let d = ''
-    for (const c of lit) d += `M${(c % 1024) * span} ${Math.floor(c / 1024) * span}h${span}v${span}h${-span}z`
-    return d === '' ? '' : `<path fill="url(#p)" d="${d}"/>`
-  }
-
-  /** Paths of the tiles given, a path a colour, each row's neighbours of one colour one run, drawn as a line a tile
-   * thick along the row's middle (shorter to write than its outline); in tile units. */
-  const paths = (tiles: Map<number, number>): string => {
-    const byColour = new Map<number, number[]>()
-    for (const [t, c] of tiles) (byColour.get(c) ?? byColour.set(c, []).get(c)!).push(t)
-    let out = ''
-    for (const [c, ts] of byColour) {
-      ts.sort((p, n) => p - n)
-      // Each run moved to from where the last one ended: shorter numbers than where it is.
-      let d = ''
-      let [px, py] = [0, 0]
-      for (let k = 0; k < ts.length; ) {
-        let n = 1
-        while (k + n < ts.length && ts[k + n] === ts[k]! + n && (ts[k]! % cols) + n < cols) n += 1
-        const [x, y] = [ts[k]! % cols, Math.floor(ts[k]! / cols)]
-        d += `${k === 0 ? `M${x} ${y}` : `m${x - px} ${y - py}`}h${n}`
-        ;[px, py] = [x + n, y]
-        k += n
-      }
-      const level = c >>> 24
-      const paint = c < 0 ? 'class="ws"' : `stroke="#${(c & 0xffffff).toString(16).padStart(6, '0')}"${level < LEVELS ? ` opacity="${level / LEVELS}"` : ''}`
-      out += `<path ${paint} d="${d}"/>`
-    }
-    return out
-  }
-
-  return {
-    ctx,
-    /** A new moment, all water. */
-    shot: (): Shot => new Int32Array(cols * rows).fill(-1),
-    /** Lights the tiles of the body just drawn into `ctx`, `depth` deep (0 at the surface to 1), over `shot`. Its
-     * shadow (`shadow` a level above 0) first darkens the tiles it falls on, `off` units down and to the right: black,
-     * that see-through, whatever is there. The body then covers it where they meet. */
-    take(shot: Shot, depth: number, shadow = 0, off = 0): void {
-      if (shadow > 0) ctx.cast(Math.round((off * S) / tile), t => void (shot[t] = shadow << 24))
-      // As see-through as it is deep.
-      const level = Math.max(1, Math.round((1 - depth * CLEAR) * LEVELS))
-      const step = (Q * LEVELS) / level
-      ctx.take((t, r, g, b) => {
-        shot[t] = (level << 24) | (q(r, step) << 16) | (q(g, step) << 8) | q(b, step)
-      })
-    },
-    /** The moments as SVG markup inside the sea's `<svg>`: the first whole, each later one as what changed. */
-    animate(shots: Shot[], step: number): string {
-      const first = new Map<number, number>()
-      /** The pattern's squares, 16 tiles a side, that hold a tile lit at some moment: row * 1024 + column. */
-      const lit = new Set<number>()
-      const light = (t: number): void => void lit.add(Math.floor(t / cols / 16) * 1024 + Math.floor((t % cols) / 16))
-      shots[0]!.forEach((c, t) => {
-        if (c === -1) return
-        first.set(t, c)
-        light(t)
-      })
-      let body = paths(first)
-      // What each tile shows: a lit tile keeps its colour until the body's there differs by more than a little, so
-      // a body sliding along changes few tiles but where it begins and ends.
-      const shown = Int32Array.from(shots[0]!)
-      for (let k = 1; k < shots.length; k += 1) {
-        const changed = new Map<number, number>()
-        // A see-through tile goes over water, not over what the tile showed before.
-        const clear = new Map<number, number>()
-        shots[k]!.forEach((c, t) => {
-          const was = shown[t]!
-          if (c === was || (c !== -1 && was !== -1 && apart(c, was) <= SAME)) return
-          shown[t] = c
-          changed.set(t, c)
-          if (c !== -1) light(t)
-          if (c !== -1 && was !== -1 && c >>> 24 < LEVELS) clear.set(t, -1)
-        })
-        if (changed.size > 0) body += `<g visibility="hidden"><set attributeName="visibility" to="visible" begin="${Math.round(k * step * 100) / 100}s"/>${paths(clear)}${paths(changed)}</g>`
-      }
-      return `${under}<g transform="scale(${tile}) translate(0 .5)" stroke-width="1" fill="none">${body}</g>${over(lit)}`
-    },
   }
 }

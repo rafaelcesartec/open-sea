@@ -396,7 +396,7 @@ export function mountOpenSea(host: HTMLElement, options: Options = {}): () => vo
     const [w, h] = [x1 - x0, y1 - y0]
     c.setTransform(1, 0, 0, 1, 0, 0)
     c.clearRect(x0, y0, w, h)
-    // Drawn about its own middle, a size by depth: the same as the scaleAbout of the backdrop's drawing.
+    // Drawn about its own middle, a size by depth.
     const z = sizeOf(a.depth)
     c.setTransform(s * z, 0, 0, s * z, s * (1 - z) * a.x - left * s, s * (1 - z) * a.y - top * s)
     // A mosaic tile takes one sample: smoothing the caustics there would only cost.

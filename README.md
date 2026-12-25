@@ -111,29 +111,28 @@ claude plugin uninstall open-sea              # removes the theme; the app goes 
 
 ### What to expect
 
-- Up to 3 animals at once: the four sharks, whale shark, orca, dolphin, humpback, turtle, manta and giant squid. The blue whale and the school are left out, as they weigh the most on the app.
-- The mod runs the simulation on your computer: about 5% of one core, on average.
-- Only the dots: the page's halo, wake, shimmer and vignette are left out, as they would change every dot all the time. The app has no settings panel: the look is `DOTS`, at the top of `theme/hooks/register.tsx`.
-- The sea follows the light or dark mode the app passes to the background (`prefers-color-scheme`): `#020912` in dark mode, `#e6e6e6` in light. The panels have no veil and no blur, so the screen is one even tone.
+- 3 animals at once: the four sharks, whale shark, orca, dolphin, humpback, turtle, manta and giant squid. The blue whale and the school are left out.
+- The app's own graphics card plays it, 30 times a second. The mod hands the scene over once and then does nothing.
+- Each chat has a sea of its own, with animals in it from the start.
+- Like the page's Dots, with its wake; the halo and the shimmer are left out. The app has no settings panel for it.
+- The sea follows the app's light or dark mode: `#020912` in dark, `#e6e6e6` in light. The panels have no veil and no blur.
+- Where the app plays no shaders (on mobile, or with Reduce Motion on), a still picture of the sea shows instead.
 
 ### How it works
 
-The app takes as a background an SVG with no script, redrawn at most 10 times a second. So the mod (`theme/`) runs the simulation itself and, every 2 seconds, sends the next stretch of sea as an SVG that animates itself, with 0.3 seconds more at its end, to keep swimming if the next one is late.
+The app can play a scene on the graphics card, written in its own small shader language. `theme/hooks/sea.ts` is the whole sea in it, in four steps a frame: it unpacks the animals' shapes (once), steps the three animals, works out one value a dot, and draws the dots. Only the last is done for every pixel, so it stays light on a big screen.
 
-**One sea, whatever the chat.** Each chat is a session of its own, and the app shows the background of the chat in view. So the sea runs on the clock: a stretch starts at a moment counted from the Unix epoch, its randomness is seeded at its birth, and the session showing it leaves it in the mod's store every few seconds. A chat opened or shown again carries on the same animals from where they are by now. A chat out of view works nothing out once the app has not asked for its background for a few seconds; after 30 seconds with nobody watching, a new sea starts, empty.
-
-- **Dots** (`look`, the theme's): the mosaic below with a dot a tile (`src/dots.ts`), its size and ink by how far the animal's colour is from the water's, a size for the dark mode and one for the light.
-- **Mosaic** (default): with no canvas, each body is painted into a grid of samples (`src/mosaic.ts`), two by two per tile, and the tile lights up where the body covers most of it, as on the page. The SVG holds the tiles of the first moment and, up to 10 times a second, only the ones that changed. The shades, letters and gaps are a still layer on top, in the water's colour, so they show only over a lit tile, and the app redraws only where tiles change. A deep animal is a half see-through tile over the water, so the same picture serves both modes. When a stretch goes over the app's limit (131,072 characters), it sends fewer moments per second.
-- **Smooth** (`style: 'smooth'`): the drawn body, moved between samples by SMIL. One animal at a time, and only those that fit the limit (the four sharks, orca, dolphin and manta).
+The shapes come from the page's own drawings: `scripts/build-theme.ts` draws each animal lying straight and packs it as a mould of 36 by 8 tones, half a body, as both sides are the same. All eleven take under 2 KB. In the shader each one bends along the curve it swims and sways its tail.
 
 ### Develop
 
 ```bash
-bun run theme                       # builds theme/hooks/backdrop.js from src/backdrop.ts
+bun run theme                       # the animals' moulds and the still picture, after a change to a drawing
+bun scripts/play-theme.ts 8 dark sea.png   # plays the shader with no graphics card and saves a picture
 claude --plugin-dir theme           # a session with the theme from this folder; or CLAUDE_CODE_PLUGIN_DIRS=theme
 ```
 
-`theme/hooks/backdrop.js` is committed already built: whoever installs needs neither Node nor Bun.
+The theme is committed ready to use: whoever installs needs neither Node nor Bun.
 
 ## Code
 
@@ -146,10 +145,10 @@ claude --plugin-dir theme           # a session with the theme from this folder;
 - `open-sea.js`: all of it bundled, ready for the browser.
 - `src/svg.ts`: a drawing context that writes SVG instead of painting, and joins several moments into one animated SVG.
 - `src/mosaic.ts`: the mosaic's tiles (the same as the page's) and the mosaic with no canvas.
-- `src/backdrop.ts`: the sea as the Claude app's background; `theme/` is the mod that uses it.
+- `theme/`: the Claude theme; `theme/hooks/sea.ts` is its sea.
 - `src/gpu/`: the same sea on WebGPU, as one file (`bun run build:gpu`, into `dist/index.html`), with an Export button that writes it for another site, and looks over the smooth sea, each a shape (glyphs, braille, dots, studs, dither and more) in a colour (one tone or a gradient), to choose and tune before exporting. A port: a change to the simulation or the drawings is carried over as [src/gpu/README.md](src/gpu/README.md) says.
 
-Everything is TypeScript; the only JavaScript is what is built (`open-sea.js` and `theme/hooks/backdrop.js`) and `theme/hooks/make-colors.js`, copied as it came from the Claude Code mod kit. It works the same with Node or Bun:
+Everything is TypeScript; the only JavaScript is what is built (`open-sea.js`) and `theme/hooks/make-colors.js`, copied as it came from the Claude Code mod kit. It works the same with Node or Bun:
 
 ```bash
 bun install          # Bun 1.5 or later runs everything here

@@ -7,7 +7,7 @@
     "build": "bun build src/index.ts --format=esm --target=browser --outfile=open-sea.js",
     "check": "tsc",
     "test": "bun test --parallel --timeout 90000",
-    "theme": "bun build src/backdrop.ts --format=esm --target=browser --outfile=theme/hooks/backdrop.js",
+    "theme": "bun scripts/build-theme.ts",
     "build:gpu": "bun scripts/build-gpu.mjs",
     "bench:gpu": "bun scripts/bench.mjs",
     "deploy:gpu": "bun scripts/build-gpu.mjs && bunx wrangler@4 deploy",

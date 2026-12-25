@@ -110,29 +110,28 @@ claude plugin uninstall open-sea              # tira o tema; o app volta ao visu
 
 ### O que esperar
 
-- Até 3 animais de uma vez: os quatro tubarões, tubarão-baleia, orca, golfinho, jubarte, tartaruga, manta e lula-gigante. A baleia-azul e o cardume ficam de fora, porque são os que mais pesam para o app.
-- O mod roda a simulação no seu computador: uns 5% de um núcleo, em média.
-- Só os pontos: o halo, o rastro, a cintilação e a vinheta da página ficam de fora, porque mudariam todos os pontos o tempo todo. O app não tem painel de configurações: o look é o `DOTS`, no topo de `theme/hooks/register.tsx`.
-- O mar segue o modo claro ou escuro que o app passa para o fundo (`prefers-color-scheme`), `#020912` no escuro e `#e6e6e6` no claro. Os painéis ficam sem véu e sem desfoque, então a tela fica de um tom só.
+- 3 animais de uma vez: os quatro tubarões, tubarão-baleia, orca, golfinho, jubarte, tartaruga, manta e lula-gigante. A baleia-azul e o cardume ficam de fora.
+- Quem roda o mar é a placa de vídeo, pelo próprio app, 30 vezes por segundo. O mod entrega a cena uma vez e depois não faz mais nada.
+- Cada chat tem um mar próprio, já com animais desde o começo.
+- É o Dots da página, com o rastro; o halo e a cintilação ficam de fora. O app não tem painel de configurações para ele.
+- O mar segue o modo claro ou escuro do app: `#020912` no escuro e `#e6e6e6` no claro. Os painéis ficam sem véu e sem desfoque.
+- Onde o app não roda shaders (no celular, ou com Reduzir Movimento ligado), aparece uma imagem parada do mar.
 
 ### Como funciona
 
-O app aceita como fundo um SVG sem script, redesenhado no máximo 10 vezes por segundo. Então o mod (`theme/`) roda a simulação ele mesmo e, a cada 2 segundos, manda o trecho seguinte do mar como um SVG que se anima sozinho, com 0,3 segundo a mais no fim, para continuar nadando se o próximo atrasar.
+O app sabe rodar uma cena na placa de vídeo, escrita numa linguagem de shader própria. O `theme/hooks/sea.ts` é o mar inteiro nela, em quatro passos por quadro: desempacota as formas dos animais (uma vez só), move os três animais, calcula um valor por ponto e desenha os pontos. Só o último é feito para cada pixel, então continua leve numa tela grande.
 
-**Um mar só, seja qual for o chat.** Cada chat é uma sessão própria, e o app mostra o fundo do chat em vista. Então o mar anda pelo relógio: um trecho começa num instante contado a partir da época Unix, o sorteio é semeado quando o mar nasce, e a sessão que o mostra o deixa guardado no armazenamento do mod a cada poucos segundos. Um chat aberto ou mostrado de novo continua os mesmos animais de onde eles estão agora. Um chat fora de vista não calcula nada depois que o app passa alguns segundos sem pedir o fundo dele; depois de 30 segundos sem ninguém olhando, começa um mar novo, vazio.
-
-- **Pontos** (`look`, o do tema): o mosaico abaixo com um ponto por ladrilho (`src/dots.ts`), com tamanho e tinta conforme a cor do animal se afasta da cor da água, um tamanho para o modo escuro e outro para o claro.
-- **Mosaico** (padrão): sem canvas, cada corpo é pintado numa grade de amostras (`src/mosaic.ts`), dois por dois por ladrilho, e o ladrilho acende onde o corpo cobre a maior parte dele, como na página. O SVG traz os ladrilhos do primeiro momento e, até 10 vezes por segundo, só os que mudaram. Os tons, as letras e as frestas são uma camada parada por cima, na cor da água, então só aparecem sobre um ladrilho aceso, e o app só redesenha onde os ladrilhos mudam. Um animal fundo é um ladrilho meio transparente sobre a água, então a mesma imagem serve aos dois modos. Quando um trecho passa do limite do app (131.072 caracteres), ele manda menos momentos por segundo.
-- **Liso** (`style: 'smooth'`): o corpo desenhado, movido entre amostras por SMIL. Um animal por vez, e só os que cabem no limite (os quatro tubarões, orca, golfinho e manta).
+As formas vêm dos desenhos da própria página: o `scripts/build-theme.ts` desenha cada animal esticado e o guarda como um molde de 36 por 8 tons, meio corpo, já que os dois lados são iguais. Os onze ocupam menos de 2 KB. No shader, cada um se curva pelo caminho que nada e balança a cauda.
 
 ### Desenvolver
 
 ```bash
-bun run theme                       # gera theme/hooks/backdrop.js a partir de src/backdrop.ts
+bun run theme                       # os moldes dos animais e a imagem parada, depois de mudar um desenho
+bun scripts/play-theme.ts 8 dark mar.png   # roda o shader sem placa de vídeo e salva uma imagem
 claude --plugin-dir theme           # uma sessão com o tema desta pasta; ou CLAUDE_CODE_PLUGIN_DIRS=theme
 ```
 
-O `theme/hooks/backdrop.js` vai no repositório, já gerado: quem instala não precisa de Node nem de Bun.
+O tema vai no repositório pronto para usar: quem instala não precisa de Node nem de Bun.
 
 ## Código
 
@@ -145,10 +144,10 @@ O `theme/hooks/backdrop.js` vai no repositório, já gerado: quem instala não p
 - `open-sea.js`: tudo junto, pronto para o navegador.
 - `src/svg.ts`: um contexto de desenho que grava SVG em vez de pintar, e junta vários momentos num SVG animado.
 - `src/mosaic.ts`: os ladrilhos do mosaico (os mesmos da página) e o mosaico sem canvas.
-- `src/backdrop.ts`: o mar como fundo do app Claude; `theme/` é o mod que o usa.
+- `theme/`: o tema do Claude; o mar dele é o `theme/hooks/sea.ts`.
 - `src/gpu/`: o mesmo mar em WebGPU, num arquivo só (`bun run build:gpu`, gera `dist/index.html`), com um botão Export que o grava para outro site. É um porte: uma mudança na simulação ou nos desenhos é levada para lá como diz [src/gpu/README.md](src/gpu/README.md).
 
-Tudo é TypeScript; o único JavaScript é o gerado (`open-sea.js` e `theme/hooks/backdrop.js`) e o `theme/hooks/make-colors.js`, copiado como veio do kit de mods do Claude Code. Funciona igual com Node ou Bun:
+Tudo é TypeScript; o único JavaScript é o gerado (`open-sea.js`) e o `theme/hooks/make-colors.js`, copiado como veio do kit de mods do Claude Code. Funciona igual com Node ou Bun:
 
 ```bash
 bun install          # o Bun 1.5 ou mais novo roda tudo aqui
