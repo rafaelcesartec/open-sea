@@ -1,7 +1,7 @@
 # Open Sea on WebGPU
 
 The page `dist/index.html`: the sea drawn by the GPU, as one file, with the panel and the **Export** button, which
-writes `open-water.html` (the player alone, the settings fixed) for anyone to put on their own site. The file is
+writes `open-sea.html` (the player alone, the settings fixed) for anyone to put on their own site. The file is
 light or dark as the visitor's browser prefers; a site with a theme of its own ends the address with `#light` or
 `#dark`, and changes it as its theme changes (`play.ts`). The page is a **port**
 of the canvas version: its own simulation and drawings, made so a frame allocates nothing. So a change to the canvas

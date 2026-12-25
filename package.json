@@ -1,10 +1,10 @@
 {
-  "name": "open-water",
+  "name": "open-sea",
   "private": true,
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "bun build src/index.ts --format=esm --target=browser --outfile=open-water.js",
+    "build": "bun build src/index.ts --format=esm --target=browser --outfile=open-sea.js",
     "check": "tsc",
     "test": "bun test --parallel --timeout 90000",
     "theme": "bun build src/backdrop.ts --format=esm --target=browser --outfile=theme/hooks/backdrop.js",

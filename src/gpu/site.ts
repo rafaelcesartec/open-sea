@@ -7,8 +7,10 @@ import { COLOURS, SHAPES, look } from './looks.ts'
 import { KINDS } from './reference/sim.ts'
 import type { Names, play as Play } from './player.ts'
 
-const SAVED = 'open-water:settings'
-const { play } = (globalThis as unknown as { OpenWater: { play: typeof Play } }).OpenWater
+const SAVED = 'open-sea:settings'
+/** Where settings were saved under the project's old name: read when there are none under the new one. */
+const SAVED_OLD = 'open-water:settings'
+const { play } = (globalThis as unknown as { OpenSea: { play: typeof Play } }).OpenSea
 
 function defaults(): Settings {
   return { theme: 'dark', style: 'mosaic', zoomOut: 1.5, cell: 10, atOnce: 4, species: KINDS.map(k => k.name) as Names, speed: 1, paused: false, observe: null, level: 1, surface: true, colour: false, grid: true, look: null }
@@ -18,7 +20,7 @@ function defaults(): Settings {
 function load(): Settings {
   const settings = defaults()
   try {
-    Object.assign(settings, JSON.parse(localStorage.getItem(SAVED) ?? '{}') as Partial<Settings>, { paused: false })
+    Object.assign(settings, JSON.parse(localStorage.getItem(SAVED) ?? localStorage.getItem(SAVED_OLD) ?? '{}') as Partial<Settings>, { paused: false })
   } catch {
     // No storage here: the defaults stand.
   }
@@ -60,15 +62,15 @@ async function exportFile(settings: Settings): Promise<string> {
   const html =
     `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Open Sea</title>` +
     `<style>html,body{margin:0;height:100%;overflow:hidden;background:${night}}@media (prefers-color-scheme:light){html,body{background:${day}}}#sea{position:fixed;inset:0}</style></head>` +
-    `<body><div id="sea"></div><script>OPEN_WATER=${config}</script><script>${player}</script></body></html>`
+    `<body><div id="sea"></div><script>OPEN_SEA=${config}</script><script>${player}</script></body></html>`
   const blob = new Blob([html], { type: 'text/html' })
   const gzip = await new Response(blob.stream().pipeThrough(new CompressionStream('gzip'))).blob()
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = 'open-water.html'
+  a.download = 'open-sea.html'
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
-  return `open-water.html: ${kb(blob.size)}, ${kb(gzip.size)} gzipped. On your site: <iframe src="open-water.html" style="border:0;width:100%;height:100%"></iframe>. It follows the visitor's light or dark mode; end the address with #light or #dark to set it from your site.`
+  return `open-sea.html: ${kb(blob.size)}, ${kb(gzip.size)} gzipped. On your site: <iframe src="open-sea.html" style="border:0;width:100%;height:100%"></iframe>. It follows the visitor's light or dark mode; end the address with #light or #dark to set it from your site.`
 }
 
 async function start(): Promise<void> {

@@ -1,7 +1,7 @@
 // The control panel: docked on the left, the height it keeps whatever it shows; on a narrow host, a sheet along the
 // bottom, so the sea stays in sight above it while it is set. Collapsible, into a button. It lives in its own shadow
 // root so neither its styles nor the page's leak across. It only reads the settings and reports changes;
-// mountOpenWater applies them.
+// mountOpenSea applies them.
 //
 // A head always in reach (what is on screen, pause, light or dark, hide), then tabs: the animals (the open sea, where
 // they come and go, or one watched alone), the looks (how the sea is drawn: smooth, as a mosaic, or, in the WebGPU

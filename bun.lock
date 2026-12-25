@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "open-water",
+      "name": "open-sea",
       "devDependencies": {
         "@types/bun": "1.5.0",
         "@types/node": "26.6.6",

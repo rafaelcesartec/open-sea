@@ -56,7 +56,9 @@ const NETS: [number, number, number][] = [
   [1, 9, 4],
   [1.37, -6, 7],
 ]
-const SAVED = 'open-water:settings'
+const SAVED = 'open-sea:settings'
+/** Where settings were saved under the project's old name: read when there are none under the new one. */
+const SAVED_OLD = 'open-water:settings'
 
 /** Seconds of sea a step of the simulation covers: one a frame at 60 frames a second. */
 const STEP = 1 / 60
@@ -109,7 +111,7 @@ function causticNet(): ImageData {
 }
 
 /** Starts Open Sea in `host` (any element; the canvas fills it). Returns a function that stops it. */
-export function mountOpenWater(host: HTMLElement, options: Options = {}): () => void {
+export function mountOpenSea(host: HTMLElement, options: Options = {}): () => void {
   const settings: Settings = {
     theme: options.theme ?? 'dark',
     style: options.style ?? 'mosaic',
@@ -128,7 +130,7 @@ export function mountOpenWater(host: HTMLElement, options: Options = {}): () => 
   if (options.controls === true) {
     // The viewer's last choices, if this browser kept them.
     try {
-      Object.assign(settings, JSON.parse(localStorage.getItem(SAVED) ?? '{}') as Partial<Settings>, { paused: false })
+      Object.assign(settings, JSON.parse(localStorage.getItem(SAVED) ?? localStorage.getItem(SAVED_OLD) ?? '{}') as Partial<Settings>, { paused: false })
     } catch {
       // No storage here: the defaults stand.
     }

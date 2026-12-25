@@ -2,7 +2,7 @@
 
 [English](README.md) · **Português**
 
-![Animais em mosaico nadando sobre um fundo liso: lula-gigante, tartaruga, golfinho, manta e dois tubarões](assets/open-water.svg)
+![Animais em mosaico nadando sobre um fundo liso: lula-gigante, tartaruga, golfinho, manta e dois tubarões](assets/open-sea.svg)
 
 **Veja ao vivo:** https://rafaelcesartec.github.io/open-sea/ (canvas) · https://opensea.rafaelcesar.com (WebGPU, Chrome ou Edge) · **Tema do Claude:** [instalar](#tema-do-claude)
 
@@ -47,13 +47,13 @@ Abra `index.html` por um servidor (módulos não carregam direto do arquivo):
 bunx serve .
 ```
 
-Num site, basta o `open-water.js` e um elemento para ocupar:
+Num site, basta o `open-sea.js` e um elemento para ocupar:
 
 ```html
 <div id="sea" style="position:fixed;inset:0"></div>
 <script type="module">
-  import { mountOpenWater } from './open-water.js'
-  const stop = mountOpenWater(document.getElementById('sea'), { style: 'mosaic', zoomOut: 1.5, cell: 10, controls: true })
+  import { mountOpenSea } from './open-sea.js'
+  const stop = mountOpenSea(document.getElementById('sea'), { style: 'mosaic', zoomOut: 1.5, cell: 10, controls: true })
   // stop() para remover
 </script>
 ```
@@ -139,21 +139,21 @@ O `theme/hooks/backdrop.js` vai no repositório, já gerado: quem instala não p
 - `src/sim.test.ts`: os testes da simulação, sem canvas.
 - `src/school.ts`: o cardume, peixe a peixe.
 - `src/draw/`: o desenho de cada tipo de corpo (`shark`, `cetacean`, `turtle`, `ray`, `squid`, `school`).
-- `src/index.ts`: o canvas (contorno e mosaico) e `mountOpenWater`.
+- `src/index.ts`: o canvas (contorno e mosaico) e `mountOpenSea`.
 - `src/panel.ts`: o painel de controles.
-- `open-water.js`: tudo junto, pronto para o navegador.
+- `open-sea.js`: tudo junto, pronto para o navegador.
 - `src/svg.ts`: um contexto de desenho que grava SVG em vez de pintar, e junta vários momentos num SVG animado.
 - `src/mosaic.ts`: os ladrilhos do mosaico (os mesmos da página) e o mosaico sem canvas.
 - `src/backdrop.ts`: o mar como fundo do app Claude; `theme/` é o mod que o usa.
 - `src/gpu/`: o mesmo mar em WebGPU, num arquivo só (`bun run build:gpu`, gera `dist/index.html`), com um botão Export que o grava para outro site. É um porte: uma mudança na simulação ou nos desenhos é levada para lá como diz [src/gpu/README.md](src/gpu/README.md).
 
-Tudo é TypeScript; o único JavaScript é o gerado (`open-water.js` e `theme/hooks/backdrop.js`) e o `theme/hooks/make-colors.js`, copiado como veio do kit de mods do Claude Code. Funciona igual com Node ou Bun:
+Tudo é TypeScript; o único JavaScript é o gerado (`open-sea.js` e `theme/hooks/backdrop.js`) e o `theme/hooks/make-colors.js`, copiado como veio do kit de mods do Claude Code. Funciona igual com Node ou Bun:
 
 ```bash
 bun install          # o Bun 1.5 ou mais novo roda tudo aqui
 bun run check        # confere os tipos
 bun run test         # testa a simulação e o porte em WebGPU
-bun run build        # gera o open-water.js de novo
+bun run build        # gera o open-sea.js de novo
 bun run app          # gera a página em WebGPU, serve e abre
 bun run app:compile  # o mesmo num programa só, build/open-sea (bun compile --trim)
 ```

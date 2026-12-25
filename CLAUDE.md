@@ -1,6 +1,6 @@
 # Open Sea
 
-- The sea is in two versions: the canvas one (`src/`, `open-water.js`, the Claude theme) and the WebGPU one
+- The sea is in two versions: the canvas one (`src/`, `open-sea.js`, the Claude theme) and the WebGPU one
   (`src/gpu/`, built into `dist/index.html`), a port that does not follow `src/` by itself.
 - Any change to `src/sim.ts`, `src/school.ts` or `src/draw/` (a new animal, a new look, a new behaviour) is carried
   into the WebGPU port in the same task, as `src/gpu/README.md` says: copy into `src/gpu/reference/`, port, pass

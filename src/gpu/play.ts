@@ -1,15 +1,15 @@
-// The player's script on its own (scripts/build-gpu.mjs builds it apart from the site): `OpenWater.play` for the
+// The player's script on its own (scripts/build-gpu.mjs builds it apart from the site): `OpenSea.play` for the
 // site, and, in a file the site exported, the sea itself, at once, into its `#sea` element, with the settings
-// written into it (`OPEN_WATER`, before this script). Those are fixed but for light or dark: that follows the
+// written into it (`OPEN_SEA`, before this script). Those are fixed but for light or dark: that follows the
 // browser's preference, or the address's `#light` or `#dark`, as either changes.
 
 import type { Settings } from '../panel.ts'
 import { MONO_DAY, MONO_NIGHT } from '../mosaic.ts'
 import { play } from './player.ts'
 
-const g = globalThis as { OpenWater?: { play: typeof play }; OPEN_WATER?: Settings }
-g.OpenWater = { play }
-const settings = g.OPEN_WATER
+const g = globalThis as { OpenSea?: { play: typeof play }; OPEN_SEA?: Settings }
+g.OpenSea = { play }
+const settings = g.OPEN_SEA
 if (settings !== undefined) {
   const dark = matchMedia('(prefers-color-scheme: dark)')
   // `#light` or `#dark` at the end of the file's address is the theme of the site showing it, and wins.

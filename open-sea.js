@@ -2709,7 +2709,8 @@ var NETS = [
   [1, 9, 4],
   [1.37, -6, 7]
 ];
-var SAVED = "open-water:settings";
+var SAVED = "open-sea:settings";
+var SAVED_OLD = "open-water:settings";
 var STEP3 = 1 / 60;
 var MARGIN = 20;
 var rgb = (r, g, b) => `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`;
@@ -2748,7 +2749,7 @@ function causticNet() {
   }
   return img;
 }
-function mountOpenWater(host, options = {}) {
+function mountOpenSea(host, options = {}) {
   const settings = {
     theme: options.theme ?? "dark",
     style: options.style ?? "mosaic",
@@ -2766,7 +2767,7 @@ function mountOpenWater(host, options = {}) {
   };
   if (options.controls === true) {
     try {
-      Object.assign(settings, JSON.parse(localStorage.getItem(SAVED) ?? "{}"), { paused: false });
+      Object.assign(settings, JSON.parse(localStorage.getItem(SAVED) ?? localStorage.getItem(SAVED_OLD) ?? "{}"), { paused: false });
     } catch {}
     const number = (v, lo, hi, fallback) => typeof v === "number" && v >= lo && v <= hi ? v : fallback;
     settings.theme = settings.theme === "light" ? "light" : "dark";
@@ -3156,5 +3157,5 @@ function mountOpenWater(host, options = {}) {
   };
 }
 export {
-  mountOpenWater
+  mountOpenSea
 };

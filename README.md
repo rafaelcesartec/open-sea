@@ -2,7 +2,7 @@
 
 **English** · [Português](README.pt-BR.md)
 
-![Mosaic animals swimming over a plain background: a giant squid, a turtle, a dolphin, a manta and two sharks](assets/open-water.svg)
+![Mosaic animals swimming over a plain background: a giant squid, a turtle, a dolphin, a manta and two sharks](assets/open-sea.svg)
 
 **See it live:** https://rafaelcesartec.github.io/open-sea/ (canvas) · https://opensea.rafaelcesar.com (WebGPU, Chrome or Edge) · **Claude theme:** [install](#claude-theme)
 
@@ -48,13 +48,13 @@ Open `index.html` through a server (modules do not load straight from a file):
 bunx serve .
 ```
 
-On a site, all it takes is `open-water.js` and an element to fill:
+On a site, all it takes is `open-sea.js` and an element to fill:
 
 ```html
 <div id="sea" style="position:fixed;inset:0"></div>
 <script type="module">
-  import { mountOpenWater } from './open-water.js'
-  const stop = mountOpenWater(document.getElementById('sea'), { style: 'mosaic', zoomOut: 1.5, cell: 10, controls: true })
+  import { mountOpenSea } from './open-sea.js'
+  const stop = mountOpenSea(document.getElementById('sea'), { style: 'mosaic', zoomOut: 1.5, cell: 10, controls: true })
   // stop() to remove it
 </script>
 ```
@@ -140,21 +140,21 @@ claude --plugin-dir theme           # a session with the theme from this folder;
 - `src/sim.test.ts`: the simulation's tests, with no canvas.
 - `src/school.ts`: the school, fish by fish.
 - `src/draw/`: how each kind of body is drawn (`shark`, `cetacean`, `turtle`, `ray`, `squid`, `school`).
-- `src/index.ts`: the canvas (outline and mosaic) and `mountOpenWater`.
+- `src/index.ts`: the canvas (outline and mosaic) and `mountOpenSea`.
 - `src/panel.ts`: the control panel.
-- `open-water.js`: all of it bundled, ready for the browser.
+- `open-sea.js`: all of it bundled, ready for the browser.
 - `src/svg.ts`: a drawing context that writes SVG instead of painting, and joins several moments into one animated SVG.
 - `src/mosaic.ts`: the mosaic's tiles (the same as the page's) and the mosaic with no canvas.
 - `src/backdrop.ts`: the sea as the Claude app's background; `theme/` is the mod that uses it.
 - `src/gpu/`: the same sea on WebGPU, as one file (`bun run build:gpu`, into `dist/index.html`), with an Export button that writes it for another site, and looks over the smooth sea, each a shape (glyphs, braille, dots, studs, dither and more) in a colour (one tone or a gradient), to choose and tune before exporting. A port: a change to the simulation or the drawings is carried over as [src/gpu/README.md](src/gpu/README.md) says.
 
-Everything is TypeScript; the only JavaScript is what is built (`open-water.js` and `theme/hooks/backdrop.js`) and `theme/hooks/make-colors.js`, copied as it came from the Claude Code mod kit. It works the same with Node or Bun:
+Everything is TypeScript; the only JavaScript is what is built (`open-sea.js` and `theme/hooks/backdrop.js`) and `theme/hooks/make-colors.js`, copied as it came from the Claude Code mod kit. It works the same with Node or Bun:
 
 ```bash
 bun install          # Bun 1.5 or later runs everything here
 bun run check        # checks the types
 bun run test         # tests the simulation and the WebGPU port
-bun run build        # builds open-water.js again
+bun run build        # builds open-sea.js again
 bun run app          # builds the WebGPU page, serves it and opens it
 bun run app:compile  # the same as one program, build/open-sea (bun compile --trim)
 ```
